@@ -32,12 +32,27 @@ import java.util.Optional;
 
 public final class SougenPlugin extends JavaPlugin implements Listener {
 
+    public static boolean isPaper() {
+        try {
+            Class.forName("io.papermc.paper.event.packet.PlayerChunkLoadEvent");
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+        return true;
+    }
+
     private final SougenConfig config = new SougenConfig(this);
     private final SougenManager manager = new SougenManager(this, getLogger(), config);
     private final List<Runnable> unregisters = new ArrayList<>();
 
     @Override
     public void onEnable() {
+        if (!isPaper()) {
+            getLogger().severe("This plugin requires a Paper server!");
+            setEnabled(false);
+            return;
+        }
+
         if (Holograms.available()) {
             getLogger().info("Hologram API Hooked!");
         }
@@ -152,22 +167,14 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
         if (!manager.containsPlayerInMapWorld(player))
             return;
 
-        SougenMap map = manager.getPlayerMap(player);
-        List<String> ids = config.getMapIds();
+        List<String> ids = config.getToggleList();
         if (ids.isEmpty())
             return;
 
         String mapId;
-        if (map == null) {
-            mapId = ids.getFirst();
-        } else {
-            int index = ids.indexOf(map.id()) + 1;
-            if (ids.size() <= index && config.getAutoMapId() == null) {
-                mapId = null;
-            } else {
-                mapId = ids.get(index % ids.size());
-            }
-        }
+        SougenMap currentMap = manager.getPlayerMap(player);
+        int index = ids.indexOf(currentMap != null ? currentMap.id() : null) + 1;
+        mapId = ids.get(index % ids.size());
 
         if (mapId != null) {
             manager.addPlayer(player, mapId, true);

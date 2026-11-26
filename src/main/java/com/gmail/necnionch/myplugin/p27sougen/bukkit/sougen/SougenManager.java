@@ -401,11 +401,13 @@ public class SougenManager implements Listener {
         }
 
         cancelAllAnimations(player);
+        clearTemporaryPortalsForPlayer(player);
         removePlayer(player, false);
     }
 
     @EventHandler
     public void onPlayerWorldChange(PlayerChangedWorldEvent event) {
+        clearTemporaryPortalsForPlayer(event.getPlayer());
         handlePlayerChangedWorld(event.getPlayer());
     }
 
@@ -683,7 +685,6 @@ public class SougenManager implements Listener {
                     blockPosition.z() + 0.5,
                     1, 5, .5, 5, 0.1
             );
-
         }
     }
 
@@ -863,19 +864,16 @@ public class SougenManager implements Listener {
             }
         }
 
-        if (Portals.available()) {
-            Set<String> excludePortals = new HashSet<>(config.getAllPortalIds());
-            if (map != null) {
-                map.config().portalIds().forEach(excludePortals::remove);
-            }
-            Portals.blockedNames().replaceValues(player, excludePortals);
-        }
+        syncPlayerPortalBlocks(player);
     }
 
     /**
      * 指定されたプレイヤーに基づく、ホログラムとポータルの有効性変更をリセットします
      */
     private void clearHologramsAndPortals(Player player) {
+        temporarilyEnabledPortalsByPlayer.remove(player);
+        temporarilyDisabledPortalsByPlayer.remove(player);
+
         if (Holograms.available()) {
             config.getAllHologramIds().forEach(hologramId -> Holograms.showHologram(player, hologramId));
         }
@@ -885,20 +883,90 @@ public class SougenManager implements Listener {
         }
     }
 
+    private void syncPlayerPortalBlocks(Player player) {
+        if (!Portals.available()) return;
+
+        SougenMap map = Optional.ofNullable(players.get(player)).map(maps::get).orElse(null);
+        Set<String> blockedPortals = new HashSet<>(config.getAllPortalIds());
+        if (map != null) {
+            blockedPortals.removeAll(map.config().portals().keySet());
+        }
+
+        Set<String> tempEnabled = temporarilyEnabledPortalsByPlayer.get(player);
+        if (tempEnabled != null && !tempEnabled.isEmpty()) {
+            blockedPortals.removeAll(tempEnabled);
+        }
+
+        Set<String> tempDisabled = temporarilyDisabledPortalsByPlayer.get(player);
+        if (tempDisabled != null && !tempDisabled.isEmpty()) {
+            blockedPortals.addAll(tempDisabled);
+        }
+
+        Portals.blockedNames().replaceValues(player, blockedPortals);
+    }
+
+    private void setTemporaryPortalEnabled(Player player, String portalId, boolean enabled) {
+        boolean changed;
+        if (enabled) {
+            changed = temporarilyEnabledPortalsByPlayer
+                    .computeIfAbsent(player, _ -> new HashSet<>())
+                    .add(portalId);
+        } else {
+            Set<String> set = temporarilyEnabledPortalsByPlayer.get(player);
+            if (set == null) {
+                changed = false;
+            } else {
+                changed = set.remove(portalId);
+                if (set.isEmpty()) {
+                    temporarilyEnabledPortalsByPlayer.remove(player);
+                }
+            }
+        }
+
+        if (changed) {
+            syncPlayerPortalBlocks(player);
+        }
+    }
+
+    private void setTemporaryPortalDisabled(Player player, String portalId, boolean disabled) {
+        boolean changed;
+        if (disabled) {
+            changed = temporarilyDisabledPortalsByPlayer
+                    .computeIfAbsent(player, _ -> new HashSet<>())
+                    .add(portalId);
+        } else {
+            Set<String> set = temporarilyDisabledPortalsByPlayer.get(player);
+            if (set == null) {
+                changed = false;
+            } else {
+                changed = set.remove(portalId);
+                if (set.isEmpty()) {
+                    temporarilyDisabledPortalsByPlayer.remove(player);
+                }
+            }
+        }
+
+        if (changed) {
+            syncPlayerPortalBlocks(player);
+        }
+    }
+
+    private void clearTemporaryPortalsForPlayer(Player player) {
+        boolean hadEnabled = temporarilyEnabledPortalsByPlayer.remove(player) != null;
+        boolean hadDisabled = temporarilyDisabledPortalsByPlayer.remove(player) != null;
+        if (hadEnabled || hadDisabled) {
+            syncPlayerPortalBlocks(player);
+        }
+    }
+
     // --- Portal Proximity Reveal via Active Player ---
 
-    private static final String TEST_PORTAL_ID = "test_portal";
-
-    // ポータル本体範囲（y=62 から開始）
-    private static final BlockPosition PORTAL_MIN = new BlockPosition(118, 62, 50);
-    private static final BlockPosition PORTAL_MAX = new BlockPosition(122, 67, 50);
-
-    // 地面の高さと、距離に応じて広がる最大半径
-    private static final int GROUND_Y = 62;
+    // 距離に応じて広がる地面の最大半径
     private static final double GROUND_MAX_RADIUS = 4.0;
 
     private static final double PORTAL_REVEAL_MAX_DIST = 2.0;
     private static final double PORTAL_REVEAL_MIN_DIST = 1.0;
+    private static final double PORTAL_ACTIVE_MAX_DIST = 1.0;
     private static final double Y_DISTANCE_WEIGHT = 1.0 / 2.0;
 
     // 徐々に離れた場合の遅延（tick）
@@ -913,14 +981,27 @@ public class SougenManager implements Listener {
     private static final long ABRUPT_REVERT_TOTAL_TICKS = 10L;
 
     private @Nullable BukkitTask portalRevealTask;
-    private final Map<Player, Map<BlockPosition, BlockData>> revealedPortalBlocksByViewer = new HashMap<>();
-    private final Map<Player, Map<BlockPosition, BukkitTask>> pendingRevertTasksByViewer = new HashMap<>();
+    private final Map<String, PortalRuntimeState> portalStates = new HashMap<>();
+    private final Map<Player, Set<String>> temporarilyEnabledPortalsByPlayer = new HashMap<>();
+    private final Map<Player, Set<String>> temporarilyDisabledPortalsByPlayer = new HashMap<>();
 
-    private final Map<UUID, Location> lastActorLocations = new HashMap<>();
-    private final Map<UUID, Double> lastActorProgress = new HashMap<>();
-    private final Set<UUID> previousVisibleActorIds = new HashSet<>();
+    private static final class PortalRuntimeState {
+        final Set<BlockPosition> portalBlockPositions = new HashSet<>();
+        final Map<Player, Map<BlockPosition, BlockData>> revealedBlocksByViewer = new HashMap<>();
+        final Map<Player, Map<BlockPosition, BukkitTask>> pendingRevertTasksByViewer = new HashMap<>();
+        final Map<UUID, Location> lastActorLocations = new HashMap<>();
+        final Map<UUID, Double> lastActorProgress = new HashMap<>();
+        final Set<UUID> previousVisibleActorIds = new HashSet<>();
+    }
+
+    private record PortalTarget(SougenMap sourceMap, SougenMap.Portal portal) {
+    }
 
     private record ApproachEvaluation(double maxProgress, boolean departedAbruptly) {
+    }
+
+    private PortalRuntimeState getPortalState(String portalId) {
+        return portalStates.computeIfAbsent(portalId, _ -> new PortalRuntimeState());
     }
 
     public void startPortalProximityTask() {
@@ -937,49 +1018,134 @@ public class SougenManager implements Listener {
                     .toList();
             if (worldPlayers.isEmpty()) return;
 
-            @Nullable SougenMap portalSourceMap = findPortalSourceMap(world, TEST_PORTAL_ID);
-            if (portalSourceMap == null) return;
+            List<PortalTarget> targets = collectTargetPortals(world);
+            if (targets.isEmpty()) return;
 
-            List<BlockPosition> portalBlocks = collectBlockPositions(PORTAL_MIN, PORTAL_MAX);
-
-            double portalCenterX = (PORTAL_MIN.x() + PORTAL_MAX.x() + 1) / 2.0;
-            double portalCenterY = (PORTAL_MIN.y() + PORTAL_MAX.y() + 1) / 2.0;
-            double portalCenterZ = (PORTAL_MIN.z() + PORTAL_MAX.z() + 1) / 2.0;
-            Location portalCenter = new Location(world, portalCenterX, portalCenterY, portalCenterZ);
-
-            // 1. Aマップ側の接近状況（最大進行度と、一気に離れたか）を評価
-            ApproachEvaluation approach = evaluateActorApproach(world, worldPlayers, portalBlocks);
-            double progress = approach.maxProgress();
-            boolean departedAbruptly = approach.departedAbruptly();
-
-            // 2. ポータル本体 + 距離に応じた地面（y = GROUND_Y）の BlockData マップを構築
-            Map<BlockPosition, BlockData> targetBlockDataMap = buildTargetBlockDataMap(
-                    portalSourceMap,
-                    world,
-                    portalCenterX,
-                    portalCenterZ,
-                    progress
-            );
-
-            List<BlockPosition> sortedTargets = getPositionsSortedByCenter(targetBlockDataMap.keySet(), portalCenter);
-
-            // 3. ポータルが見えていない側（Bマップなど）に反映
-            for (Player viewer : worldPlayers) {
-                if (isPortalVisibleToPlayer(viewer, TEST_PORTAL_ID)) {
-                    resetPortalPreview(viewer, world, false, departedAbruptly);
-                    continue;
+            Set<String> activePortalIds = targets.stream()
+                    .map(t -> t.portal().id())
+                    .collect(Collectors.toSet());
+            for (String stalePortalId : new ArrayList<>(portalStates.keySet())) {
+                if (!activePortalIds.contains(stalePortalId)) {
+                    stopPortalState(stalePortalId);
                 }
-                updatePortalPreviewForViewer(
-                        viewer,
-                        world,
-                        sortedTargets,
-                        portalCenter,
-                        targetBlockDataMap,
-                        progress,
-                        departedAbruptly
-                );
+            }
+
+            // まず各ポータルのプレビュー表示状態を更新する
+            for (PortalTarget target : targets) {
+                updatePortalPreview(world, worldPlayers, target);
+            }
+
+            // 各プレイヤーについて、表示中のプレビューと重なる本来ポータルを無効化する
+            for (Player viewer : worldPlayers) {
+                updateOverriddenPortalsForViewer(viewer, targets);
             }
         }, 3L, 3L);
+    }
+
+    private void updatePortalPreview(World world, List<Player> worldPlayers, PortalTarget target) {
+        SougenMap portalSourceMap = target.sourceMap();
+        SougenMap.Portal portal = target.portal();
+        String portalId = portal.id();
+        PortalRuntimeState state = getPortalState(portalId);
+
+        BlockPosition portalMin = portal.min();
+        BlockPosition portalMax = portal.max();
+        int groundY = portalMin.y();
+
+        List<BlockPosition> portalBlocks = collectBlockPositions(portalMin, portalMax);
+        state.portalBlockPositions.clear();
+        state.portalBlockPositions.addAll(portalBlocks);
+
+        double portalCenterX = (portalMin.x() + portalMax.x() + 1) / 2.0;
+        double portalCenterY = (portalMin.y() + portalMax.y() + 1) / 2.0;
+        double portalCenterZ = (portalMin.z() + portalMax.z() + 1) / 2.0;
+        Location portalCenter = new Location(world, portalCenterX, portalCenterY, portalCenterZ);
+
+        // 1. ポータル可視側プレイヤーの接近状況（最大進行度と、一気に離れたか）を評価
+        ApproachEvaluation approach = evaluateActorApproach(state, world, worldPlayers, portalId, portalBlocks);
+        double progress = approach.maxProgress();
+        boolean departedAbruptly = approach.departedAbruptly();
+
+        // 2. ポータル本体 + 距離に応じた地面（y = groundY）の BlockData マップを構築
+        Map<BlockPosition, BlockData> targetBlockDataMap = buildTargetBlockDataMap(
+                portalSourceMap,
+                world,
+                portalMin,
+                portalMax,
+                groundY,
+                portalCenterX,
+                portalCenterZ,
+                progress
+        );
+
+        List<BlockPosition> sortedTargets = getPositionsSortedByCenter(targetBlockDataMap.keySet(), portalCenter);
+
+        // 3. ポータルが見えていない側（他マップなど）に反映し、表示中の距離に応じてポータル機能を一時有効化
+        for (Player viewer : worldPlayers) {
+            if (isPortalVisibleToPlayer(viewer, portalId)) {
+                setTemporaryPortalEnabled(viewer, portalId, false);
+                resetPortalPreview(state, viewer, world, false, departedAbruptly);
+                continue;
+            }
+            updatePortalPreviewForViewer(
+                    state,
+                    viewer,
+                    world,
+                    sortedTargets,
+                    portalCenter,
+                    targetBlockDataMap,
+                    progress,
+                    departedAbruptly
+            );
+
+            Map<BlockPosition, BlockData> revealedForViewer = state.revealedBlocksByViewer.get(viewer);
+            boolean hasRevealedPortal = revealedForViewer != null && !revealedForViewer.isEmpty();
+            double viewerDist = calculateNearestPortalDistance(viewer.getLocation(), portalBlocks);
+            boolean withinActiveDist = viewerDist <= PORTAL_ACTIVE_MAX_DIST;
+            setTemporaryPortalEnabled(viewer, portalId, hasRevealedPortal && withinActiveDist);
+        }
+    }
+
+    private void updateOverriddenPortalsForViewer(Player viewer, List<PortalTarget> allTargets) {
+        SougenMap viewerMap = Optional.ofNullable(players.get(viewer)).map(maps::get).orElse(null);
+        if (viewerMap == null || viewerMap.config().portals().isEmpty()) {
+            for (PortalTarget target : allTargets) {
+                setTemporaryPortalDisabled(viewer, target.portal().id(), false);
+            }
+            return;
+        }
+
+        Set<BlockPosition> revealedPositions = new HashSet<>();
+        for (PortalRuntimeState state : portalStates.values()) {
+            Map<BlockPosition, BlockData> revealed = state.revealedBlocksByViewer.get(viewer);
+            if (revealed != null && !revealed.isEmpty()) {
+                revealedPositions.addAll(revealed.keySet());
+            }
+        }
+
+        for (SougenMap.Portal nativePortal : viewerMap.config().portals().values()) {
+            boolean overlappedByPreview = false;
+            if (!revealedPositions.isEmpty()) {
+                for (BlockPosition bp : collectBlockPositions(nativePortal.min(), nativePortal.max())) {
+                    if (revealedPositions.contains(bp)) {
+                        overlappedByPreview = true;
+                        break;
+                    }
+                }
+            }
+            setTemporaryPortalDisabled(viewer, nativePortal.id(), overlappedByPreview);
+        }
+    }
+
+    private List<PortalTarget> collectTargetPortals(World world) {
+        Map<String, PortalTarget> byId = new LinkedHashMap<>();
+        for (SougenMap map : maps.values()) {
+            if (!map.destWorldId().equals(world.getUID())) continue;
+            for (SougenMap.Portal portal : map.config().portals().values()) {
+                byId.putIfAbsent(portal.id(), new PortalTarget(map, portal));
+            }
+        }
+        return new ArrayList<>(byId.values());
     }
 
     private void stopPortalProximityTasks() {
@@ -988,19 +1154,40 @@ public class SougenManager implements Listener {
             portalRevealTask = null;
         }
 
-        for (Player viewer : new ArrayList<>(revealedPortalBlocksByViewer.keySet())) {
-            resetPortalPreview(viewer, viewer.getWorld(), true, true);
+        for (String portalId : new ArrayList<>(portalStates.keySet())) {
+            stopPortalState(portalId);
         }
-        revealedPortalBlocksByViewer.clear();
-        cancelAllPendingReverts();
-        lastActorLocations.clear();
-        lastActorProgress.clear();
-        previousVisibleActorIds.clear();
+        portalStates.clear();
+
+        Set<Player> affectedPlayers = new HashSet<>();
+        affectedPlayers.addAll(temporarilyEnabledPortalsByPlayer.keySet());
+        affectedPlayers.addAll(temporarilyDisabledPortalsByPlayer.keySet());
+        for (Player player : affectedPlayers) {
+            clearTemporaryPortalsForPlayer(player);
+        }
+    }
+
+    private void stopPortalState(String portalId) {
+        PortalRuntimeState state = portalStates.remove(portalId);
+        if (state == null) return;
+
+        for (Player viewer : new ArrayList<>(state.revealedBlocksByViewer.keySet())) {
+            setTemporaryPortalEnabled(viewer, portalId, false);
+            resetPortalPreview(state, viewer, viewer.getWorld(), true, true);
+        }
+        state.revealedBlocksByViewer.clear();
+        state.portalBlockPositions.clear();
+        cancelAllPendingReverts(state);
+        state.lastActorLocations.clear();
+        state.lastActorProgress.clear();
+        state.previousVisibleActorIds.clear();
     }
 
     private ApproachEvaluation evaluateActorApproach(
+            PortalRuntimeState state,
             World world,
             List<Player> worldPlayers,
+            String portalId,
             List<BlockPosition> portalBlocks
     ) {
         double maxProgress = 0.0;
@@ -1008,7 +1195,7 @@ public class SougenManager implements Listener {
         Set<UUID> currentVisibleActorIds = new HashSet<>();
 
         for (Player actor : worldPlayers) {
-            if (!isPortalVisibleToPlayer(actor, TEST_PORTAL_ID)) continue;
+            if (!isPortalVisibleToPlayer(actor, portalId)) continue;
 
             UUID uuid = actor.getUniqueId();
             currentVisibleActorIds.add(uuid);
@@ -1018,8 +1205,8 @@ public class SougenManager implements Listener {
             double currProgress = calculateRevealProgress(dist);
             maxProgress = Math.max(maxProgress, currProgress);
 
-            Location prevLoc = lastActorLocations.get(uuid);
-            double prevProgress = lastActorProgress.getOrDefault(uuid, 0.0);
+            Location prevLoc = state.lastActorLocations.get(uuid);
+            double prevProgress = state.lastActorProgress.getOrDefault(uuid, 0.0);
 
             if (prevLoc != null && prevProgress > 0.15 && currProgress < prevProgress) {
                 if (prevLoc.getWorld() == null || !prevLoc.getWorld().getUID().equals(world.getUID())) {
@@ -1029,28 +1216,29 @@ public class SougenManager implements Listener {
                 }
             }
 
-            lastActorLocations.put(uuid, currLoc.clone());
-            lastActorProgress.put(uuid, currProgress);
+            state.lastActorLocations.put(uuid, currLoc.clone());
+            state.lastActorProgress.put(uuid, currProgress);
         }
 
-        for (UUID prevId : previousVisibleActorIds) {
+        for (UUID prevId : state.previousVisibleActorIds) {
             if (!currentVisibleActorIds.contains(prevId)) {
-                double prevProgress = lastActorProgress.getOrDefault(prevId, 0.0);
+                double prevProgress = state.lastActorProgress.getOrDefault(prevId, 0.0);
                 if (prevProgress > 0.15) {
                     departedAbruptly = true;
                 }
             }
         }
 
-        previousVisibleActorIds.clear();
-        previousVisibleActorIds.addAll(currentVisibleActorIds);
-        lastActorLocations.keySet().retainAll(currentVisibleActorIds);
-        lastActorProgress.keySet().retainAll(currentVisibleActorIds);
+        state.previousVisibleActorIds.clear();
+        state.previousVisibleActorIds.addAll(currentVisibleActorIds);
+        state.lastActorLocations.keySet().retainAll(currentVisibleActorIds);
+        state.lastActorProgress.keySet().retainAll(currentVisibleActorIds);
 
         return new ApproachEvaluation(maxProgress, departedAbruptly);
     }
 
     private void updatePortalPreviewForViewer(
+            PortalRuntimeState state,
             Player viewer,
             World world,
             List<BlockPosition> sortedTargetsFromCenter,
@@ -1063,11 +1251,11 @@ public class SougenManager implements Listener {
         Set<BlockPosition> desiredPositions = new HashSet<>(
                 sortedTargetsFromCenter.subList(0, Math.min(targetCount, sortedTargetsFromCenter.size()))
         );
-        Map<BlockPosition, BlockData> previousRevealed = revealedPortalBlocksByViewer.computeIfAbsent(viewer, _ -> new HashMap<>());
+        Map<BlockPosition, BlockData> previousRevealed = state.revealedBlocksByViewer.computeIfAbsent(viewer, _ -> new HashMap<>());
 
         Map<BlockPosition, BlockData> toShow = new HashMap<>();
         for (BlockPosition bp : desiredPositions) {
-            cancelPendingRevert(viewer, bp);
+            cancelPendingRevert(state, viewer, bp);
 
             if (!previousRevealed.containsKey(bp)) {
                 BlockData data = portalBlockDataMap.get(bp);
@@ -1081,6 +1269,13 @@ public class SougenManager implements Listener {
         if (!toShow.isEmpty()) {
             //noinspection UnstableApiUsage
             viewer.sendMultiBlockChange(BlockPosition.mapToPaper(toShow));
+
+            viewer.playSound(
+                    portalCenter,
+                    Sound.BLOCK_AMETHYST_BLOCK_STEP,
+                    1.0f,
+                    2.0f
+            );
         }
 
         List<BlockPosition> removedPositions = previousRevealed.keySet().stream()
@@ -1100,40 +1295,48 @@ public class SougenManager implements Listener {
                     ? 0L
                     : Math.round((totalTicks * i) / (double) (count - 1));
             BlockData shownData = previousRevealed.get(pos);
-            scheduleRevertBlock(viewer, world, pos, shownData, baseDelay + spreadTicks);
+            boolean isPortalBlock = state.portalBlockPositions.contains(pos);
+            scheduleRevertBlock(state, viewer, world, pos, shownData, isPortalBlock, baseDelay + spreadTicks);
         }
     }
 
     private void scheduleRevertBlock(
+            PortalRuntimeState state,
             Player viewer,
             World world,
             BlockPosition pos,
             @Nullable BlockData previousShownData,
+            boolean isPortalBlock,
             long delayTicks
     ) {
-        Map<BlockPosition, BukkitTask> tasks = pendingRevertTasksByViewer.computeIfAbsent(viewer, _ -> new HashMap<>());
+        Map<BlockPosition, BukkitTask> tasks = state.pendingRevertTasksByViewer.computeIfAbsent(viewer, _ -> new HashMap<>());
         if (tasks.containsKey(pos)) {
             return;
         }
 
         BukkitTask task = plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            Map<BlockPosition, BukkitTask> viewerTasks = pendingRevertTasksByViewer.get(viewer);
+            Map<BlockPosition, BukkitTask> viewerTasks = state.pendingRevertTasksByViewer.get(viewer);
             if (viewerTasks != null) {
                 viewerTasks.remove(pos);
                 if (viewerTasks.isEmpty()) {
-                    pendingRevertTasksByViewer.remove(viewer);
+                    state.pendingRevertTasksByViewer.remove(viewer);
                 }
             }
 
-            Map<BlockPosition, BlockData> currentRevealed = revealedPortalBlocksByViewer.get(viewer);
+            Map<BlockPosition, BlockData> currentRevealed = state.revealedBlocksByViewer.get(viewer);
             if (currentRevealed != null) {
                 currentRevealed.remove(pos);
                 if (currentRevealed.isEmpty()) {
-                    revealedPortalBlocksByViewer.remove(viewer);
+                    state.revealedBlocksByViewer.remove(viewer);
                 }
             }
 
             if (!viewer.isOnline() || !viewer.getWorld().getUID().equals(world.getUID())) {
+                return;
+            }
+
+            // 他のポータルが現在このブロックを表示中なら上書きしない
+            if (isBlockActivelyRevealedByOtherPortal(viewer, pos)) {
                 return;
             }
 
@@ -1144,19 +1347,20 @@ public class SougenManager implements Listener {
                 viewer.sendMultiBlockChange(BlockPosition.mapToPaper(Map.of(pos, viewerMapData)));
                 revertedToData = viewerMapData;
             } else {
-                BlockState state = world.getBlockState(pos.x(), pos.y(), pos.z());
-                viewer.sendBlockChanges(List.of(state));
-                revertedToData = state.getBlockData();
+                BlockState blockState = world.getBlockState(pos.x(), pos.y(), pos.z());
+                viewer.sendBlockChanges(List.of(blockState));
+                revertedToData = blockState.getBlockData();
             }
 
-            if (revertedToData.getMaterial().isAir()
+            Location particleLocation = new Location(viewer.getWorld(), pos.x() + 0.5, pos.y() + 0.5, pos.z() + 0.5);
+
+            if (isPortalBlock
+                    && revertedToData.getMaterial().isAir()
                     && previousShownData != null
                     && !previousShownData.getMaterial().isAir()) {
                 viewer.spawnParticle(
                         Particle.BLOCK,
-                        pos.x() + 0.5,
-                        pos.y() + 0.5,
-                        pos.z() + 0.5,
+                        particleLocation,
                         12,
                         0.25,
                         0.25,
@@ -1165,15 +1369,50 @@ public class SougenManager implements Listener {
                         previousShownData
                 );
             }
+
+            if (isPortalBlock
+                    && previousShownData != null
+                    && !previousShownData.getMaterial().isAir()) {
+                viewer.playSound(
+                        particleLocation,
+                        Sound.BLOCK_AMETHYST_BLOCK_CHIME,
+                        1.0f,
+                        1.0f
+                );
+                if (viewerTasks == null || viewerTasks.size() % 3 == 0) {
+                    viewer.playSound(
+                            particleLocation,
+                            Sound.BLOCK_AMETHYST_BLOCK_BREAK,
+                            0.5f,
+                            0.0f
+                    );
+                }
+            }
         }, Math.max(0L, delayTicks));
 
         tasks.put(pos, task);
     }
 
-    private void resetPortalPreview(Player viewer, World world, boolean immediate, boolean departedAbruptly) {
-        cancelAllPendingRevertsForViewer(viewer);
+    private boolean isBlockActivelyRevealedByOtherPortal(Player viewer, BlockPosition pos) {
+        for (PortalRuntimeState otherState : portalStates.values()) {
+            Map<BlockPosition, BlockData> revealed = otherState.revealedBlocksByViewer.get(viewer);
+            if (revealed != null && revealed.containsKey(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
-        Map<BlockPosition, BlockData> previousRevealed = revealedPortalBlocksByViewer.remove(viewer);
+    private void resetPortalPreview(
+            PortalRuntimeState state,
+            Player viewer,
+            World world,
+            boolean immediate,
+            boolean departedAbruptly
+    ) {
+        cancelAllPendingRevertsForViewer(state, viewer);
+
+        Map<BlockPosition, BlockData> previousRevealed = state.revealedBlocksByViewer.remove(viewer);
         if (previousRevealed == null || previousRevealed.isEmpty()) return;
         if (!viewer.isOnline() || !viewer.getWorld().getUID().equals(world.getUID())) return;
 
@@ -1182,6 +1421,9 @@ public class SougenManager implements Listener {
             List<BlockState> worldBlocksToRestore = new ArrayList<>();
 
             for (BlockPosition bp : previousRevealed.keySet()) {
+                if (isBlockActivelyRevealedByOtherPortal(viewer, bp)) {
+                    continue;
+                }
                 BlockData viewerMapData = getViewerMapBlockData(viewer, world, bp);
                 if (viewerMapData != null) {
                     mapBlocksToRestore.put(bp, viewerMapData);
@@ -1200,36 +1442,38 @@ public class SougenManager implements Listener {
         } else {
             long baseDelay = departedAbruptly ? ABRUPT_REVERT_DELAY_TICKS : PORTAL_REVERT_DELAY_TICKS;
             for (Map.Entry<BlockPosition, BlockData> entry : previousRevealed.entrySet()) {
-                scheduleRevertBlock(viewer, world, entry.getKey(), entry.getValue(), baseDelay);
+                BlockPosition pos = entry.getKey();
+                boolean isPortalBlock = state.portalBlockPositions.contains(pos);
+                scheduleRevertBlock(state, viewer, world, pos, entry.getValue(), isPortalBlock, baseDelay);
             }
         }
     }
 
-    private void cancelAllPendingReverts() {
-        for (Map<BlockPosition, BukkitTask> tasks : pendingRevertTasksByViewer.values()) {
+    private void cancelAllPendingReverts(PortalRuntimeState state) {
+        for (Map<BlockPosition, BukkitTask> tasks : state.pendingRevertTasksByViewer.values()) {
             for (BukkitTask task : tasks.values()) {
                 if (task != null) {
                     task.cancel();
                 }
             }
         }
-        pendingRevertTasksByViewer.clear();
+        state.pendingRevertTasksByViewer.clear();
     }
 
-    private void cancelPendingRevert(Player viewer, BlockPosition pos) {
-        Map<BlockPosition, BukkitTask> tasks = pendingRevertTasksByViewer.get(viewer);
+    private void cancelPendingRevert(PortalRuntimeState state, Player viewer, BlockPosition pos) {
+        Map<BlockPosition, BukkitTask> tasks = state.pendingRevertTasksByViewer.get(viewer);
         if (tasks == null) return;
         BukkitTask task = tasks.remove(pos);
         if (task != null) {
             task.cancel();
         }
         if (tasks.isEmpty()) {
-            pendingRevertTasksByViewer.remove(viewer);
+            state.pendingRevertTasksByViewer.remove(viewer);
         }
     }
 
-    private void cancelAllPendingRevertsForViewer(Player viewer) {
-        Map<BlockPosition, BukkitTask> tasks = pendingRevertTasksByViewer.remove(viewer);
+    private void cancelAllPendingRevertsForViewer(PortalRuntimeState state, Player viewer) {
+        Map<BlockPosition, BukkitTask> tasks = state.pendingRevertTasksByViewer.remove(viewer);
         if (tasks == null) return;
         for (BukkitTask task : tasks.values()) {
             if (task != null) {
@@ -1241,13 +1485,17 @@ public class SougenManager implements Listener {
     private Map<BlockPosition, BlockData> buildTargetBlockDataMap(
             SougenMap sourceMap,
             World world,
+            BlockPosition portalMin,
+            BlockPosition portalMax,
+            int groundY,
             double portalCenterX,
             double portalCenterZ,
             double progress
     ) {
         Map<BlockPosition, BlockData> schematicIndexMap = buildSchematicBlockMap(sourceMap.schematic());
 
-        Set<BlockPosition> candidatePositions = new LinkedHashSet<>(collectBlockPositions(PORTAL_MIN, PORTAL_MAX));
+        Set<BlockPosition> portalPositionSet = new LinkedHashSet<>(collectBlockPositions(portalMin, portalMax));
+        Set<BlockPosition> candidatePositions = new LinkedHashSet<>(portalPositionSet);
 
         double currentGroundRadius = GROUND_MAX_RADIUS * progress;
         if (currentGroundRadius > 0.0) {
@@ -1261,7 +1509,7 @@ public class SougenManager implements Listener {
                     double dx = (x + 0.5) - portalCenterX;
                     double dz = (z + 0.5) - portalCenterZ;
                     if (dx * dx + dz * dz <= radiusSq) {
-                        candidatePositions.add(new BlockPosition(x, GROUND_Y, z));
+                        candidatePositions.add(new BlockPosition(x, groundY, z));
                     }
                 }
             }
@@ -1269,13 +1517,19 @@ public class SougenManager implements Listener {
 
         Map<BlockPosition, BlockData> result = new LinkedHashMap<>();
         for (BlockPosition bp : candidatePositions) {
-            BlockData data = schematicIndexMap.get(bp);
-            if (data != null && !data.getMaterial().isAir()) {
-                result.put(bp, data);
+            BlockData schematicData = schematicIndexMap.get(bp);
+            if (portalPositionSet.contains(bp)) {
+                // ポータル立体領域内: schematic に無ければマップ上は AIR とみなす
+                result.put(bp, schematicData != null ? schematicData : AIR_BLOCK_DATA);
             } else {
-                BlockData worldData = world.getBlockData(bp.x(), bp.y(), bp.z());
-                if (!worldData.getMaterial().isAir()) {
-                    result.put(bp, worldData);
+                // 地面領域: schematic の非 AIR、なければワールドの非 AIR を反映
+                if (schematicData != null && !schematicData.getMaterial().isAir()) {
+                    result.put(bp, schematicData);
+                } else {
+                    BlockData worldData = world.getBlockData(bp.x(), bp.y(), bp.z());
+                    if (!worldData.getMaterial().isAir()) {
+                        result.put(bp, worldData);
+                    }
                 }
             }
         }
@@ -1339,19 +1593,9 @@ public class SougenManager implements Listener {
         return list;
     }
 
-    private @Nullable SougenMap findPortalSourceMap(World world, String portalId) {
-        for (SougenMap map : maps.values()) {
-            if (!map.destWorldId().equals(world.getUID())) continue;
-            if (map.config().portalIds().contains(portalId)) {
-                return map;
-            }
-        }
-        return null;
-    }
-
     private boolean isPortalVisibleToPlayer(Player player, String portalId) {
         SougenMap currentMap = Optional.ofNullable(players.get(player)).map(maps::get).orElse(null);
-        return currentMap != null && currentMap.config().portalIds().contains(portalId);
+        return currentMap != null && currentMap.config().portals().containsKey(portalId);
     }
 
     private double calculateRevealProgress(double distance) {
@@ -1371,7 +1615,5 @@ public class SougenManager implements Listener {
         list.sort(Comparator.comparingDouble(bp -> distanceSqToCenter(bp, portalCenter)));
         return list;
     }
-
-
 
 }

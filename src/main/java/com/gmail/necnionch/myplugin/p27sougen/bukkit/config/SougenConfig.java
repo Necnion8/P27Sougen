@@ -17,6 +17,7 @@ public class SougenConfig extends BukkitConfiguration {
     private @Nullable BlockPosition center;
     private @Nullable String autoMapId;
     private boolean chairs;
+    private final List<@Nullable String> toggleList = new ArrayList<>();
     private final Map<String, SougenMap.Config> maps = new LinkedHashMap<>();
     private final Set<String> hologramIds = new HashSet<>();
     private final Set<String> portalIds = new HashSet<>();
@@ -27,6 +28,7 @@ public class SougenConfig extends BukkitConfiguration {
 
     @Override
     protected boolean onLoaded() {
+        toggleList.clear();
         maps.clear();
         hologramIds.clear();
         portalIds.clear();
@@ -43,35 +45,89 @@ public class SougenConfig extends BukkitConfiguration {
         world = (4 <= split.length) ? split[3] : "lobby";
         if (3 <= split.length) {
             try {
-                centerX = Integer.parseInt(split[0]);
-                centerY = Integer.parseInt(split[1]);
-                centerZ = Integer.parseInt(split[2]);
+                centerX = Integer.parseInt(split[0].trim());
+                centerY = Integer.parseInt(split[1].trim());
+                centerZ = Integer.parseInt(split[2].trim());
             } catch (NumberFormatException e) {
                 log.severe("Invalid location coordinates: " + tmp);
             }
         }
-        center =  new BlockPosition(centerX, centerY, centerZ);
+        center = new BlockPosition(centerX, centerY, centerZ);
         autoMapId = config.getString("auto-map");
         chairs = config.getBoolean("chairs", true);
 
-        for (ConfigurationSection section : getConfigList(config, "maps")) {
-            String mapId = section.getString("id");
-            if (mapId == null || maps.containsKey(mapId)) continue;
-
-            String name = section.getString("name");
-            List<String> holograms = section.getStringList("holograms");
-            List<String> portals = section.getStringList("portals");
-            String file = section.getString("file");
-            if (file == null || file.isEmpty()) {
-                file = mapId + ".schem";
+        List<?> rawToggleList = config.getList("toggle-list");
+        if (rawToggleList != null) {
+            for (Object entry : rawToggleList) {
+                toggleList.add(entry != null ? String.valueOf(entry) : null);
             }
-            Path schematicFile = mapsPath.resolve(file);
+        }
 
-            maps.put(mapId, new SougenMap.Config(mapId, name, schematicFile, holograms, portals));
-            hologramIds.addAll(holograms);
-            portalIds.addAll(portals);
+        ConfigurationSection mapsSection = config.getConfigurationSection("maps");
+        if (mapsSection != null) {
+            for (String mapId : mapsSection.getKeys(false)) {
+                ConfigurationSection section = mapsSection.getConfigurationSection(mapId);
+                if (section == null || maps.containsKey(mapId)) continue;
+
+                String name = section.getString("name");
+                List<String> holograms = section.getStringList("holograms");
+                Map<String, SougenMap.Portal> portals = parsePortals(section.getConfigurationSection("portals"));
+
+                String file = section.getString("file");
+                if (file == null || file.isEmpty()) {
+                    file = mapId + ".schem";
+                }
+                Path schematicFile = mapsPath.resolve(file);
+
+                maps.put(mapId, new SougenMap.Config(mapId, name, schematicFile, holograms, portals));
+                hologramIds.addAll(holograms);
+                portalIds.addAll(portals.keySet());
+            }
         }
         return true;
+    }
+
+    private Map<String, SougenMap.Portal> parsePortals(@Nullable ConfigurationSection portalsSection) {
+        Map<String, SougenMap.Portal> result = new LinkedHashMap<>();
+        if (portalsSection == null) {
+            return result;
+        }
+
+        for (String portalId : portalsSection.getKeys(false)) {
+            String rawRange = portalsSection.getString(portalId);
+            if (rawRange == null) continue;
+
+            String[] coords = rawRange.split(",", 6);
+            if (coords.length < 6) {
+                log.severe("Invalid portal range for '" + portalId + "': " + rawRange);
+                continue;
+            }
+
+            try {
+                int x1 = Integer.parseInt(coords[0].trim());
+                int y1 = Integer.parseInt(coords[1].trim());
+                int z1 = Integer.parseInt(coords[2].trim());
+                int x2 = Integer.parseInt(coords[3].trim());
+                int y2 = Integer.parseInt(coords[4].trim());
+                int z2 = Integer.parseInt(coords[5].trim());
+
+                BlockPosition min = new BlockPosition(
+                        Math.min(x1, x2),
+                        Math.min(y1, y2),
+                        Math.min(z1, z2)
+                );
+                BlockPosition max = new BlockPosition(
+                        Math.max(x1, x2),
+                        Math.max(y1, y2),
+                        Math.max(z1, z2)
+                );
+
+                result.put(portalId, new SougenMap.Portal(portalId, min, max));
+            } catch (NumberFormatException e) {
+                log.severe("Invalid portal coordinates for '" + portalId + "': " + rawRange);
+            }
+        }
+        return result;
     }
 
     public @Nullable String getWorld() {
@@ -90,12 +146,12 @@ public class SougenConfig extends BukkitConfiguration {
         return chairs;
     }
 
-    public Map<String, SougenMap.Config> getMaps() {
-        return Collections.unmodifiableMap(maps);
+    public List<@Nullable String> getToggleList() {
+        return Collections.unmodifiableList(toggleList);
     }
 
-    public List<String> getMapIds() {
-        return new ArrayList<>(maps.keySet());
+    public Map<String, SougenMap.Config> getMaps() {
+        return Collections.unmodifiableMap(maps);
     }
 
     public Set<String> getAllHologramIds() {

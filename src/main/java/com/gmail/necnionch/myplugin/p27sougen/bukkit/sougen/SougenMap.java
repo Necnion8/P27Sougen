@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public record SougenMap(
@@ -42,7 +43,14 @@ public record SougenMap(
             @Nullable String name,
             Path filePath,
             List<String> hologramIds,
-            List<String> portalIds
+            Map<String, Portal> portals
+    ) {
+    }
+
+    public record Portal(
+            String id,
+            BlockPosition min,
+            BlockPosition max
     ) {
     }
 

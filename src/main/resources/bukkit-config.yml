@@ -1,4 +1,3 @@
-
 # schematicを展開する基準となる座標とワールド
 location: 0,60,0,lobby
 
@@ -8,13 +7,27 @@ auto-map: test
 # マップ上にのみ存在する椅子ブロックにも座れるようにします
 chairs: true
 
-maps:
-  - id: test
-    name: "テスト"
-    # schematicファイルの名前 (拡張子を含む)
-    # 未指定時は "(id).schem" を使用 (./P27Sougen/maps/(id).schem)
-    file: null
-    # このマップ表示中に表示するホログラムの名前
-    holograms: []
-    # このマップ表示中に有効なポータルの名前
-    portals: []
+# マップを順に切り替えるときにこのリストを使用します
+# null の値でマップ解除(ワールド)できます
+toggle-list:
+  - test
+  - test2
+
+# 想現マップを定義します。ゲーム内コマンドからも設定できます
+# | maps:
+# |   # id
+# |   test:
+# |     # 表示名
+# |     name: "テスト"
+# |     # schematicファイルの名前 (拡張子を含む)
+# |     # 未指定時は "(id).schem" を使用 (./P27Sougen/maps/(id).schem)
+# |     file: null
+# |     # このマップ表示中に表示するホログラムの名前リスト
+# |     holograms: []
+# |     # このマップ表示中に有効なポータルのリスト
+# |     portals:
+# |       # ポータル名: ポータルフレームを含む範囲の座標
+# |       test_portal1: x1,y1,z1,x2,y2,z2
+# |       test_portal2: x1,y1,z1,x2,y2,z2
+# |
+maps: {}
