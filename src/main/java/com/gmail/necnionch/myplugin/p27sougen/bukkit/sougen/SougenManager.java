@@ -428,7 +428,7 @@ public class SougenManager implements Listener {
         PersistentDataContainer pdc = player.getPersistentDataContainer();
         String mapId = pdc.get(PDC_ENTITY_MAP_ID, PersistentDataType.STRING);
 
-        if (mapId != null) {
+        if (mapId != null && maps.containsKey(mapId)) {
             players.put(player, mapId);
         }
 

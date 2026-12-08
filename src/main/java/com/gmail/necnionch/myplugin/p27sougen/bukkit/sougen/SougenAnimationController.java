@@ -41,6 +41,8 @@ final class SougenAnimationController {
     private static final Predicate<Material> IS_BLOCK_PREVIEW =
             type -> type.isCollidable()
                     && Material.LILY_PAD != type
+                    && Material.BARRIER != type
+                    && Material.LIGHT != type
                     && !HEAD_MATERIALS.contains(type);
 
     private final JavaPlugin plugin;

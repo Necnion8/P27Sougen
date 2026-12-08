@@ -184,6 +184,43 @@ final class PortalProximityController {
         return portalStates.computeIfAbsent(portalId, _ -> new PortalRuntimeState());
     }
 
+    /**
+     * 現在プレビュー演出が進行中のポータルを取得する。
+     * <p>
+     * targets の順序を維持し、最初に進行中と判定されたものを優先する。
+     */
+    private @Nullable String findActivePreviewPortalId(
+            List<PortalTarget> targets
+    ) {
+        for (PortalTarget target : targets) {
+            String portalId = target.portal().id();
+            PortalRuntimeState state = portalStates.get(portalId);
+
+            if (state != null && isPreviewAnimationActive(state)) {
+                return portalId;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * 表示ブロックまたは復元予約が残っていれば演出中と判定する。
+     */
+    private boolean isPreviewAnimationActive(PortalRuntimeState state) {
+        boolean hasRevealedBlocks = state.revealedBlocksByViewer.values()
+                .stream()
+                .anyMatch(blocks -> !blocks.isEmpty());
+
+        if (hasRevealedBlocks) {
+            return true;
+        }
+
+        return state.pendingRevertTasksByViewer.values()
+                .stream()
+                .anyMatch(tasks -> !tasks.isEmpty());
+    }
+
     public void startPortalProximityTask() {
         stopPortalProximityTasks();
 
@@ -219,9 +256,27 @@ final class PortalProximityController {
                 return;
             }
 
-            // まず各ポータルのプレビュー表示状態を更新する
-            for (PortalTarget target : targets) {
-                updatePortalPreview(world, worldPlayers, target);
+            // 表示・復元演出が進行中のポータルを優先して、各ポータルのプレビュー表示状態を更新する
+            String activePortalId = findActivePreviewPortalId(targets);
+
+            if (activePortalId != null) {
+                // 既存の演出が終了するまで、そのポータルだけ更新する
+                for (PortalTarget target : targets) {
+                    if (target.portal().id().equals(activePortalId)) {
+                        updatePortalPreview(world, worldPlayers, target);
+                        break;
+                    }
+                }
+            } else {
+                // 演出中のポータルがなければ、最初に演出を開始したものを採用する
+                for (PortalTarget target : targets) {
+                    updatePortalPreview(world, worldPlayers, target);
+
+                    PortalRuntimeState state = portalStates.get(target.portal().id());
+                    if (state != null && isPreviewAnimationActive(state)) {
+                        break;
+                    }
+                }
             }
 
             // 各プレイヤーについて、表示中のプレビューと重なる本来ポータルを無効化する
