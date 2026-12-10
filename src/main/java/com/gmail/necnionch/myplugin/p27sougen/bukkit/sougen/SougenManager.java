@@ -482,6 +482,14 @@ public class SougenManager implements Listener {
             }
         }
 
+        SougenMap map = mapId != null ? maps.get(mapId) : null;
+        plugin.getServer().getPluginManager().callEvent(new PlayerAddSougenEvent(player, mapId, map));
+        if (mapId != null) {
+            if (map != null) {
+                plugin.getServer().getPluginManager().callEvent(new PlayerEnterSougenEvent(player, map));
+            }
+        }
+
         sendMap(player);
         updateHologramsAndPortals(player);
         if (mapId == null) {
@@ -494,7 +502,6 @@ public class SougenManager implements Listener {
             return;
         }
 
-        SougenMap map = maps.get(mapId);
         if (map == null) return;
         if (!map.destWorldId().equals(player.getWorld().getUID())) return;
 
