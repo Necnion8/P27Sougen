@@ -35,7 +35,8 @@ final class SougenAnimationController {
     private static final Set<Material> HEAD_MATERIALS =
             Arrays.stream(Material.values())
                     .filter(m -> m.name().endsWith("_HEAD")
-                            || m.name().endsWith("_SKULL"))
+                            || m.name().endsWith("_SKULL")
+                            || m.name().endsWith("_CARPET"))
                     .collect(Collectors.toSet());
 
     private static final Predicate<Material> IS_BLOCK_PREVIEW =
