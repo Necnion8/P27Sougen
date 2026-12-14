@@ -217,7 +217,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onDestroy(BlockBreakEvent event) {
-        if (!manager.containsBlock(event.getPlayer(), BlockPosition.of(event.getBlock().getLocation())))
+        if (!manager.containsBlock(event.getPlayer(), event.getBlock().getWorld(), BlockPosition.of(event.getBlock().getLocation())))
             return;
 
         event.setCancelled(true);

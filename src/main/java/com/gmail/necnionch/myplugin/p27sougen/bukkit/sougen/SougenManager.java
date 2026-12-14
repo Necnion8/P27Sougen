@@ -283,13 +283,14 @@ public class SougenManager implements Listener {
         return player.getWorld().getName().equals(config.getWorld());
     }
 
-    public boolean containsBlock(Player player, BlockPosition blockPosition) {
+    public boolean containsBlock(Player player, World world, BlockPosition blockPosition) {
         String mapId = players.get(player);
         if (mapId == null) return false;
 
         SougenMap map = maps.get(mapId);
         if (map == null) return false;
 
+        if (!world.getUID().equals(map.destWorldId())) return false;
         return map.schematic().positionList().contains(blockPosition);
     }
 
