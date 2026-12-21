@@ -1,5 +1,6 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit;
 
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.SougenConfig;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.listener.PlayerFloatingListener;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
@@ -41,8 +42,9 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
         return true;
     }
 
-    private final SougenConfig config = new SougenConfig(this);
-    private final SougenManager manager = new SougenManager(this, getLogger(), config);
+    private final SougenConfig sougenConfig = new SougenConfig(this);
+    private final BadgeConfig badgeConfig = new BadgeConfig(this);
+    private final SougenManager manager = new SougenManager(this, getLogger(), sougenConfig);
     private final List<Runnable> unregisters = new ArrayList<>();
 
     @Override
@@ -61,7 +63,8 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
             unregisters.add(handler);
         });
 
-        config.load();
+        sougenConfig.load();
+//        badgeConfig.load();
         manager.loadMaps();
         manager.setup();
         getServer().getPluginManager().registerEvents(this, this);
@@ -75,8 +78,13 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
             getLogger().info("Menu API Hooked!");
             unregisters.add(handler);
         });
-        Chairs.register(this, config, manager).ifPresent(handler -> {
+        Chairs.register(this, sougenConfig, manager).ifPresent(handler -> {
             getLogger().info("Chair API Hooked!");
+            unregisters.add(handler);
+        });
+        Badges.register(this, badgeConfig).ifPresent(handler -> {
+            getLogger().info("Badge API Hooked!");
+            Badges.reloadBadges(badgeConfig);
             unregisters.add(handler);
         });
     }
@@ -167,7 +175,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
         if (!manager.containsPlayerInMapWorld(player))
             return;
 
-        List<String> ids = config.getToggleList();
+        List<String> ids = sougenConfig.getToggleList();
         if (ids.isEmpty())
             return;
 

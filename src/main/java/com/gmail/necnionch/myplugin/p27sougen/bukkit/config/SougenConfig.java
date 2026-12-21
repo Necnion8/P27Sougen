@@ -23,7 +23,7 @@ public class SougenConfig extends BukkitConfiguration {
     private final Set<String> portalIds = new HashSet<>();
 
     public SougenConfig(Plugin plugin) {
-        super(plugin);
+        super(plugin, "sougen.yml", "sougen.yml");
     }
 
     @Override

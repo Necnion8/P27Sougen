@@ -41,6 +41,8 @@ dependencies {
     compileOnly(files("./libs/DeluxeMenus-1.14.1-Release.jar"))
     compileOnly(files("./libs/RifleChairs.jar"))
     compileOnly(files("./libs/BungeePortals2-1.1.1.jar"))
+    compileOnly(files("./libs/StatBadge-1.0.0-SNAPSHOT.jar"))
+    compileOnly(files("./libs/ServerSwitchedEvent-1.0.0.jar"))
 }
 
 def targetJavaVersion = 25

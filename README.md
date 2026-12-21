@@ -11,3 +11,5 @@
 - [PlaceholderAPI](https://github.com/PlaceholderAPI/PlaceholderAPI) (オプション。ビルド: 2.12.3)
 - [DeluxeMenus](https://github.com/HelpChat/DeluxeMenus) (オプション。ビルド: 1.14.1)
 - [RifleChairs](https://github.com/ShinyDeagle/RFChairs) (オプション。ビルド: 6.0)
+- [StatBadge](https://github.com/Necnion8/StatBadge) (オプション。ビルド: 1.0.0-SNAPSHOT)
+- [ServerSwitchedEvent](https://github.com/Necnion8/ServerSwitchedEvent) (オプション。ビルド: 1.0.0)

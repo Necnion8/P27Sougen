@@ -17,6 +17,8 @@ softdepend:
   - PlaceholderAPI
   - DeluxeMenus
   - RFChairs
+  - StatBadge
+  - ServerSwitchedEvent
 
 commands:
   sougen:
