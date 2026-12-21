@@ -29,5 +29,7 @@ toggle-list:
 # |       # ポータル名: ポータルフレームを含む範囲の座標
 # |       test_portal1: x1,y1,z1,x2,y2,z2
 # |       test_portal2: x1,y1,z1,x2,y2,z2
+# |     # 有効なとき、想現マップ上のスイートベリーを採取できます
+# |     allow-berries: true
 # |
 maps: {}

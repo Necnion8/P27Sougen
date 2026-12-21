@@ -43,7 +43,8 @@ public record SougenMap(
             @Nullable String name,
             Path filePath,
             List<String> hologramIds,
-            Map<String, Portal> portals
+            Map<String, Portal> portals,
+            boolean allowBerries
     ) {
     }
 

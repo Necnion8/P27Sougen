@@ -11,23 +11,24 @@ import com.gmail.necnionch.myplugin.p27sougen.bukkit.event.PlayerLeaveSougenEven
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.event.PlayerRemoveSougenEvent;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.BlockPosition;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Holograms;
+import com.google.common.collect.ArrayListMultimap;
+import com.google.common.collect.Multimap;
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
-import org.bukkit.Chunk;
-import org.bukkit.Location;
-import org.bukkit.NamespacedKey;
-import org.bukkit.World;
+import org.bukkit.*;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.TileState;
+import org.bukkit.block.data.Ageable;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerChangedWorldEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.*;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -51,9 +52,9 @@ public class SougenManager implements Listener {
     private final Logger logger;
     private final SougenConfig config;
     private final Map<String, SougenMap> maps = new HashMap<>();
-    private final Map<SougenSchematic, Map<BlockPosition, Integer>> schematicPositionIndexes =
-            new IdentityHashMap<>();
+    private final Map<SougenSchematic, Map<BlockPosition, Integer>> schematicPositionIndexes = new IdentityHashMap<>();
     private final Map<Player, String> players = new HashMap<>();
+    private final Multimap<Player, BlockPosition> berriedPositions = ArrayListMultimap.create();
     private final SougenAnimationController animationController;
     private final PortalProximityController portalController;
     private @Nullable PacketListener packetListener;
@@ -102,6 +103,7 @@ public class SougenManager implements Listener {
         if (map != null) {
             plugin.getServer().getPluginManager().callEvent(new PlayerEnterSougenEvent(player, map));
         }
+        berriedPositions.removeAll(player);
 
         if (!animate) {
             if (prevMap != null) {
@@ -224,11 +226,15 @@ public class SougenManager implements Listener {
         World world = player.getWorld();
         if (!world.getUID().equals(map.destWorldId())) return;
 
+        Map<BlockPosition, BlockData> blockMap = blocks.apply(map);
+        berriedPositions.values().removeAll(blockMap.keySet());
+
         //noinspection UnstableApiUsage
-        player.sendMultiBlockChange(BlockPosition.mapToPaper(blocks.apply(map)));
+        player.sendMultiBlockChange(BlockPosition.mapToPaper(blockMap));
     }
 
     public void removePlayer(Player player, boolean animate) {
+        berriedPositions.removeAll(player);
         String mapId = players.remove(player);
         if (mapId == null) return;
 
@@ -366,6 +372,7 @@ public class SougenManager implements Listener {
         players.clear();
         maps.clear();
         schematicPositionIndexes.clear();
+        berriedPositions.clear();
     }
 
     public void loadMaps() {
@@ -419,6 +426,15 @@ public class SougenManager implements Listener {
         Integer idx = getSchematicPositionIndex(schematic).get(bp);
         if (idx == null || idx >= schematic.packetBlockDataList().size()) return;
 
+        if (berriedPositions.containsEntry(player, bp)) {
+            if (schematic.blockDataList().get(idx) instanceof Ageable ageable) {
+                Ageable berryBush = (Ageable) ageable.clone();
+                berryBush.setAge(1);
+                packet.getBlockData().write(0, WrappedBlockData.createData(berryBush));
+                return;
+            }
+        }
+
         WrappedBlockData blockData = schematic.packetBlockDataList().get(idx);
         packet.getBlockData().write(0, blockData);
     }
@@ -451,6 +467,7 @@ public class SougenManager implements Listener {
         cancelAllAnimations(player);
         clearTemporaryPortalsForPlayer(player);
         removePlayer(player, false);
+        clearBerries(player);
     }
 
     @EventHandler
@@ -508,6 +525,41 @@ public class SougenManager implements Listener {
 
         List<Entity> taggedEntities = loadTaggedEntitiesFrom(world);
         updateEntityVisibility(player, mapId, taggedEntities, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPlayerTeleport(PlayerTeleportEvent event) {
+        if (event.getTo().getWorld().equals(event.getFrom().getWorld())) return;
+        if (!containsPlayerInMapWorld(event.getPlayer())) return;
+        clearBerries(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onPlayerInteract(PlayerInteractEvent event) {
+        if (!event.getAction().isRightClick() || !EquipmentSlot.HAND.equals(event.getHand())) return;
+        ItemStack item = event.getItem();
+        if (event.getClickedBlock() == null || (item != null && !SougenItem.Type.BERRY.hasTag(item))) return;
+
+        Player player = event.getPlayer();
+        if (!containsPlayerInMapWorld(player)) return;
+
+        SougenMap map = getPlayerMap(player);
+        if (map == null || !map.config().allowBerries()) return;
+
+        //noinspection UnstableApiUsage
+        BlockPosition clickPos = BlockPosition.of(event.getClickedBlock().getLocation().toBlock());
+        if (berriedPositions.containsEntry(player, clickPos)) return;
+
+        BlockData clickBlockData = getBlockDataInMap(player, clickPos);
+        if (clickBlockData == null || !Material.SWEET_BERRY_BUSH.equals(clickBlockData.getMaterial())) return;
+        if (!(clickBlockData instanceof Ageable ageable)) return;
+        if (ageable.getAge() < 2) return;
+
+        event.setCancelled(true);
+
+        player.getInventory().addItem(SougenItem.createBerry());
+        player.playSound(player, Sound.BLOCK_SWEET_BERRY_BUSH_PICK_BERRIES, SoundCategory.BLOCKS, .75f, 1f);
+        berriedPositions.put(player, clickPos);
     }
 
     // --- Animation Controller Delegation ---
@@ -678,6 +730,19 @@ public class SougenManager implements Listener {
 
     private void stopPortalProximityTasks() {
         portalController.stopPortalProximityTasks();
+    }
+
+    // --- Fun Utility ---
+
+    public int clearBerries(Player player) {
+        int count = 0;
+        for (ItemStack itemStack : player.getInventory()) {
+            if (SougenItem.Type.BERRY.hasTag(itemStack)) {
+                count += itemStack.getAmount();
+                itemStack.setAmount(0);
+            }
+        }
+        return count;
     }
 
 }

@@ -3,12 +3,12 @@ package com.gmail.necnionch.myplugin.p27sougen.bukkit;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.SougenConfig;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.listener.PlayerFloatingListener;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenItem;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.*;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
@@ -21,15 +21,11 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataContainer;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 public final class SougenPlugin extends JavaPlugin implements Listener {
 
@@ -129,8 +125,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
             ItemStack itemStack = ItemStack.of(Material.LEVER);
             itemStack.editMeta(meta -> {
                 meta.displayName(Component.text("Switch"));
-                PersistentDataContainer pdc = meta.getPersistentDataContainer();
-                pdc.set(new NamespacedKey(this, "i"), PersistentDataType.STRING, "switch");
+                SougenItem.Type.TOGGLE.setTag(meta.getPersistentDataContainer());
             });
 
             PlayerInventory inv = player.getInventory();
@@ -140,8 +135,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
             itemStack = ItemStack.of(Material.NAME_TAG);
             itemStack.editMeta(meta -> {
                 meta.displayName(Component.text("Entity Tag"));
-                PersistentDataContainer pdc = meta.getPersistentDataContainer();
-                pdc.set(new NamespacedKey(this, "i"), PersistentDataType.STRING, "entity");
+                SougenItem.Type.ENTITY_MARKER.setTag(meta.getPersistentDataContainer());
             });
             inv.addItem(itemStack);
 
@@ -163,11 +157,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
         if (!event.getAction().isRightClick() || !EquipmentSlot.HAND.equals(event.getHand()))
             return;
 
-        Optional<ItemMeta> itemMeta = Optional.ofNullable(event.getItem()).map(ItemStack::getItemMeta);
-        if (itemMeta.isEmpty())
-            return;
-
-        if (!"switch".equalsIgnoreCase(itemMeta.get().getPersistentDataContainer().get(new NamespacedKey(this, "i"), PersistentDataType.STRING)))
+        if (!SougenItem.Type.TOGGLE.hasTag(event.getItem()))
             return;
 
         event.setCancelled(true);
@@ -197,11 +187,8 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
             return;
 
         Player player = event.getPlayer();
-        Optional<ItemMeta> itemMeta = Optional.of(player.getInventory().getItemInMainHand()).map(ItemStack::getItemMeta);
-        if (itemMeta.isEmpty())
-            return;
 
-        if (!"entity".equalsIgnoreCase(itemMeta.get().getPersistentDataContainer().get(new NamespacedKey(this, "i"), PersistentDataType.STRING)))
+        if (!SougenItem.Type.ENTITY_MARKER.hasTag(player.getInventory().getItemInMainHand()))
             return;
 
         event.setCancelled(true);

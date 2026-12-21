@@ -79,7 +79,9 @@ public class SougenConfig extends BukkitConfiguration {
                 }
                 Path schematicFile = mapsPath.resolve(file);
 
-                maps.put(mapId, new SougenMap.Config(mapId, name, schematicFile, holograms, portals));
+                boolean allowBerries = section.getBoolean("allow-berries", true);
+
+                maps.put(mapId, new SougenMap.Config(mapId, name, schematicFile, holograms, portals, allowBerries));
                 hologramIds.addAll(holograms);
                 portalIds.addAll(portals.keySet());
             }
