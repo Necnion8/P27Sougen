@@ -1,11 +1,14 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.command;
 
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.BadgeManager;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.PointTrigger;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.NotExistError;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.PlayerArgument;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.SougenMapArgument;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenItem;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.BlockPosition;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Menus;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -19,6 +22,8 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public class SougenCommand extends Command {
+
+    private final BadgeManager badgeManager;
 
     public static Component gradText(TextColor start, TextColor end, String text) {
         Component result = Component.empty();
@@ -35,16 +40,17 @@ public class SougenCommand extends Command {
     private final JavaPlugin plugin;
     private final Argument<SougenMapArgument.Result> MAP_ARG, MAP_OR_ALL_ARG;
     private final Argument<Player> PLAYER_ARG = new PlayerArgument();
-    private final Argument<BadgeAddMode> BADGE_ADD_MODE_ARG = createEntriesArgument(BadgeAddMode.class);
+    private final Argument<TriggerType> TRIGGER_TYPE_ARG = createEntriesArgument(TriggerType.class);
 
-    public enum BadgeAddMode {
+    public enum TriggerType {
         POINT, BUTTON
     }
 
-    public SougenCommand(String name, JavaPlugin plugin, SougenManager manager) {
+    public SougenCommand(String name, JavaPlugin plugin, SougenManager manager, BadgeManager badgeManager) {
         super(name, null);
         this.plugin = plugin;
         this.manager = manager;
+        this.badgeManager = badgeManager;
         this.MAP_ARG = new SougenMapArgument(manager, false);
         this.MAP_OR_ALL_ARG = new SougenMapArgument(manager, true);
 
@@ -68,26 +74,22 @@ public class SougenCommand extends Command {
             c.addChildPlayer("entitymarker", executeGiveItem(SougenItem::createEntityMarker));
         });
 
-        addChildApply("badge", c -> {
-            c.addChild("list", this::executeBadgeList)
+        addChildApply("trigger", c -> {
+            c.addChild("list", this::executeTriggerList)
                     .argument("map", MAP_OR_ALL_ARG);
-            c.addChildPlayer("add", this::executeBadgeAdd)
+            c.addChildPlayer("add", this::executeTriggerAdd)
                     .argument("map", MAP_OR_ALL_ARG)
-                    .argument(BADGE_ADD_MODE_ARG)
+                    .argument(TRIGGER_TYPE_ARG)
                     .argumentString("name");
-            c.addChild("remove", this::executeBadgeRemove)
-                    .argument("map", MAP_OR_ALL_ARG)
-                    .argument("name", this::completeMapBadges);
+            c.addChild("remove", this::executeTriggerRemove)
+                    .argument("map", MAP_OR_ALL_ARG);
+//                    .argument("name", );
         });
 
         addChildPlayer("menu-left", executeMenuScroll(0)).hidden();
         addChildPlayer("menu-right", executeMenuScroll(1)).hidden();
         addChildPlayer("menu-up", executeMenuScroll(2)).hidden();
         addChildPlayer("menu-down", executeMenuScroll(3)).hidden();
-
-        // /sougen badge list [map/*]
-        // /sougen badge add (map/*) <point/button> (name)
-        // /sougen badge remove (map/*) (name)
     }
 
     @Override
@@ -157,17 +159,20 @@ public class SougenCommand extends Command {
         };
     }
 
-    private void executeBadgeList(Context context) {
+    private void executeTriggerList(Context context) {
         Optional<SougenMapArgument.Result> map = context.getOptional(MAP_OR_ALL_ARG);
     }
 
-    private void executeBadgeAdd(PlayerSender sender, Context context) {
+    private void executeTriggerAdd(PlayerSender sender, Context context) {
+        Player player = (Player) sender.getInstance();
         SougenMapArgument.Result map = context.get(MAP_OR_ALL_ARG);
-        BadgeAddMode mode = context.get(BADGE_ADD_MODE_ARG);
+        TriggerType mode = context.get(TRIGGER_TYPE_ARG);
         String name = context.get(StringArg.class);
+
+        badgeManager.getConfig().addTriggerToConfig(new PointTrigger(name, BlockPosition.of(player.getLocation().toBlock())));
     }
 
-    private void executeBadgeRemove(Context context) {
+    private void executeTriggerRemove(Context context) {
         SougenMapArgument.Result map = context.get(MAP_OR_ALL_ARG);
         String name = context.get(StringArg.class);
     }

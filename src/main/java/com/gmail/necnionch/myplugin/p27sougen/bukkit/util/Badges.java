@@ -56,7 +56,7 @@ public class Badges {
     }
 
     public static void reloadBadges(BadgeConfig config) {
-        if (notRegistered()) return;
+//        if (notRegistered()) return;
 //        context.stats.removeProviders(context.plugin);  // ServerChangedを忘れない
     }
 

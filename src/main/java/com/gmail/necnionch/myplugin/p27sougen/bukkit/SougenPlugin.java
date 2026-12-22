@@ -1,8 +1,6 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.BadgeManager;
-import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.ServerChangedActionListener;
-import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.stats.ServerChangedActionStats;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.BukkitCommand;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.SougenCommand;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
@@ -39,7 +37,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
     private final SougenConfig sougenConfig = new SougenConfig(this);
     private final SougenManager sougenManager = new SougenManager(this, getLogger(), sougenConfig);
     private final BadgeConfig badgeConfig = new BadgeConfig(this);
-    private final BadgeManager badgeManager = new BadgeManager(this, getLogger(), badgeConfig);
+    private final BadgeManager badgeManager = new BadgeManager(this, getLogger(), sougenManager, badgeConfig);
     private final List<Runnable> unregisters = new ArrayList<>();
 
     @Override
@@ -59,10 +57,10 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
         setupFirstHookPlugins();
         sougenManager.loadMaps();
         sougenManager.setup();
-        badgeManager.init();
+        badgeManager.activateTriggers();
 
         // command
-        BukkitCommand.register(this, new SougenCommand("sougen", this, sougenManager));
+        BukkitCommand.register(this, new SougenCommand("sougen", this, sougenManager, badgeManager));
 
         // extra
         getServer().getPluginManager().registerEvents(this, this);
@@ -72,6 +70,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        badgeManager.deactivateTriggers();
         sougenManager.shutdown();
         for (Runnable runnable : unregisters.reversed()) {
             try {
@@ -121,15 +120,8 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
         });
         Badges.register(this, badgeConfig).ifPresent(handler -> {
             getLogger().info("Badge API Hooked!");
-            badgeManager.initBadgeProvider();
             unregisters.add(handler);
-
-            // register server changed action
-            ServerChangedActionListener.register(this, Badges::addAction).ifPresent(handler2 -> {
-                unregisters.add(handler2);
-                Badges.addPlayerActionStatsProvider(ServerChangedActionStats.TYPE, new ServerChangedActionStats.Provider(this));
-                unregisters.add(() -> Badges.removePlayerActionStatsProvider(ServerChangedActionStats.TYPE));
-            });
+            badgeManager.initBadgeProvider().ifPresent(unregisters::add);
         });
     }
 

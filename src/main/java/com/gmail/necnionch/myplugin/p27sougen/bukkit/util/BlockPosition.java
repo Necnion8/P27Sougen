@@ -24,12 +24,33 @@ public record BlockPosition(int x, int y, int z) {
         return io.papermc.paper.math.Position.block(x, y, z);
     }
 
+    public org.bukkit.Location toBukkitLocation(org.bukkit.World world) {
+        return new org.bukkit.Location(world, x, y, z);
+    }
+
     @SuppressWarnings("UnstableApiUsage")
     public static <V> Map<io.papermc.paper.math.BlockPosition, V> mapToPaper(Map<BlockPosition, V> map) {
         return map
                 .entrySet()
                 .stream()
                 .collect(Collectors.toMap(e -> e.getKey().toPaper(), Map.Entry::getValue));
+    }
+
+
+    public static BlockPosition serialize(String string) throws NumberFormatException {
+        String[] split = string.split(",");
+        if (3 <= split.length) {
+            int x, y, z;
+            x = Integer.parseInt(split[0].trim());
+            y = Integer.parseInt(split[1].trim());
+            z = Integer.parseInt(split[2].trim());
+            return new BlockPosition(x, y, z);
+        }
+        throw new IllegalArgumentException("Invalid block position params: " + string);
+    }
+
+    public String deserialize() {
+        return x + "," + y + "," + z;
     }
 
 }
