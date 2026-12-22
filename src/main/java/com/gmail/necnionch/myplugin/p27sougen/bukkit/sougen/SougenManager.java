@@ -26,6 +26,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -468,6 +469,13 @@ public class SougenManager implements Listener {
         clearTemporaryPortalsForPlayer(player);
         removePlayer(player, false);
         clearBerries(player);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDestroy(BlockBreakEvent event) {
+        if (containsBlock(event.getPlayer(), event.getBlock().getWorld(), BlockPosition.of(event.getBlock().getLocation()))) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler

@@ -1,4 +1,4 @@
-package com.gmail.necnionch.myplugin.p27sougen.bukkit.badge;
+package com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.stats;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.SougenPlugin;
 import com.gmail.necnionch.myplugin.statbadge.bukkit.stats.ActionType;

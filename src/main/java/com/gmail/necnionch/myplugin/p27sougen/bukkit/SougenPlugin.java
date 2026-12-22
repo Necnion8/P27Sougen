@@ -1,5 +1,8 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit;
 
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.BadgeManager;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.ServerChangedActionListener;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.stats.ServerChangedActionStats;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.BukkitCommand;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.SougenCommand;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
@@ -13,7 +16,6 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -21,6 +23,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
 
 public final class SougenPlugin extends JavaPlugin implements Listener {
 
@@ -34,59 +37,49 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
     }
 
     private final SougenConfig sougenConfig = new SougenConfig(this);
+    private final SougenManager sougenManager = new SougenManager(this, getLogger(), sougenConfig);
     private final BadgeConfig badgeConfig = new BadgeConfig(this);
-    private final SougenManager manager = new SougenManager(this, getLogger(), sougenConfig);
+    private final BadgeManager badgeManager = new BadgeManager(this, getLogger(), badgeConfig);
     private final List<Runnable> unregisters = new ArrayList<>();
 
     @Override
     public void onEnable() {
         if (!isPaper()) {
             getLogger().severe("This plugin requires a Paper server!");
+            //noinspection UnstableApiUsage
             setEnabled(false);
             return;
         }
 
-        if (Holograms.available()) {
-            getLogger().info("Hologram API Hooked!");
-        }
-        Portals.register(this).ifPresent(handler -> {
-            getLogger().info("Portal API Hooked!");
-            unregisters.add(handler);
-        });
-
+        // config
         sougenConfig.load();
-//        badgeConfig.load();
-        manager.loadMaps();
-        manager.setup();
+        badgeConfig.load();
 
-        BukkitCommand.register(this, new SougenCommand("sougen", this, manager));
+        // manager
+        setupFirstHookPlugins();
+        sougenManager.loadMaps();
+        sougenManager.setup();
+        badgeManager.init();
 
+        // command
+        BukkitCommand.register(this, new SougenCommand("sougen", this, sougenManager));
+
+        // extra
         getServer().getPluginManager().registerEvents(this, this);
         setupPlayerFloatings();
-
-        Placeholders.register(this, manager).ifPresent(handler -> {
-            getLogger().info("Placeholder API Hooked!");
-            unregisters.add(handler);
-        });
-        Menus.register(this).ifPresent(handler -> {
-            getLogger().info("Menu API Hooked!");
-            unregisters.add(handler);
-        });
-        Chairs.register(this, sougenConfig, manager).ifPresent(handler -> {
-            getLogger().info("Chair API Hooked!");
-            unregisters.add(handler);
-        });
-        Badges.register(this, badgeConfig).ifPresent(handler -> {
-            getLogger().info("Badge API Hooked!");
-            Badges.reloadBadges(badgeConfig);
-            unregisters.add(handler);
-        });
+        setupSecondHookPlugins();
     }
 
     @Override
     public void onDisable() {
-        manager.shutdown();
-        unregisters.reversed().forEach(Runnable::run);
+        sougenManager.shutdown();
+        for (Runnable runnable : unregisters.reversed()) {
+            try {
+                runnable.run();
+            } catch (Throwable e) {
+                getLogger().log(Level.SEVERE, "Exception in cleanup", e);
+            }
+        }
         unregisters.clear();
     }
 
@@ -100,12 +93,54 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
             getLogger().warning("[Cause] " + e.getClass().getSimpleName() + ": " + e.getMessage());
             return;
         }
-        unregisters.add(PlayerFloatingListener.register(this, manager, controller));
+        unregisters.add(PlayerFloatingListener.register(this, sougenManager, controller));
+    }
+
+    private void setupFirstHookPlugins() {
+        if (Holograms.available()) {
+            getLogger().info("Hologram API Hooked!");
+        }
+        Portals.register(this).ifPresent(handler -> {
+            getLogger().info("Portal API Hooked!");
+            unregisters.add(handler);
+        });
+    }
+
+    private void setupSecondHookPlugins() {
+        Placeholders.register(this, sougenManager).ifPresent(handler -> {
+            getLogger().info("Placeholder API Hooked!");
+            unregisters.add(handler);
+        });
+        Menus.register(this).ifPresent(handler -> {
+            getLogger().info("Menu API Hooked!");
+            unregisters.add(handler);
+        });
+        Chairs.register(this, sougenConfig, sougenManager).ifPresent(handler -> {
+            getLogger().info("Chair API Hooked!");
+            unregisters.add(handler);
+        });
+        Badges.register(this, badgeConfig).ifPresent(handler -> {
+            getLogger().info("Badge API Hooked!");
+            badgeManager.initBadgeProvider();
+            unregisters.add(handler);
+
+            // register server changed action
+            ServerChangedActionListener.register(this, Badges::addAction).ifPresent(handler2 -> {
+                unregisters.add(handler2);
+                Badges.addPlayerActionStatsProvider(ServerChangedActionStats.TYPE, new ServerChangedActionStats.Provider(this));
+                unregisters.add(() -> Badges.removePlayerActionStatsProvider(ServerChangedActionStats.TYPE));
+            });
+        });
     }
 
     @SuppressWarnings("unused")
-    public SougenManager getManager() {
-        return manager;
+    public SougenManager getSougenManager() {
+        return sougenManager;
+    }
+
+    @SuppressWarnings("unused")
+    public BadgeManager getBadgeManager() {
+        return badgeManager;
     }
 
     @EventHandler
@@ -118,7 +153,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
 
         event.setCancelled(true);
         Player player = event.getPlayer();
-        if (!manager.containsPlayerInMapWorld(player))
+        if (!sougenManager.containsPlayerInMapWorld(player))
             return;
 
         List<String> ids = sougenConfig.getToggleList();
@@ -126,14 +161,14 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
             return;
 
         String mapId;
-        SougenMap currentMap = manager.getPlayerMap(player);
+        SougenMap currentMap = sougenManager.getPlayerMap(player);
         int index = ids.indexOf(currentMap != null ? currentMap.id() : null) + 1;
         mapId = ids.get(index % ids.size());
 
         if (mapId != null) {
-            manager.addPlayer(player, mapId, true);
+            sougenManager.addPlayer(player, mapId, true);
         } else {
-            manager.removePlayer(player, true);
+            sougenManager.removePlayer(player, true);
         }
     }
 
@@ -150,28 +185,20 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
         event.setCancelled(true);
         Entity targetEntity = event.getRightClicked();
 
-        String entityMapId = manager.getSougenEntityMapId(targetEntity);
+        String entityMapId = sougenManager.getSougenEntityMapId(targetEntity);
         if (entityMapId != null) {
-            manager.removeSougenEntity(targetEntity.getWorld(), targetEntity);
+            sougenManager.removeSougenEntity(targetEntity.getWorld(), targetEntity);
             player.sendMessage("Tag Removed: " + entityMapId);
         } else {
-            SougenMap map = manager.getPlayerMap(player);
+            SougenMap map = sougenManager.getPlayerMap(player);
             if (map != null) {
                 String mapId = map.id();
-                manager.addSougenEntity(targetEntity.getWorld(), targetEntity, mapId);
+                sougenManager.addSougenEntity(targetEntity.getWorld(), targetEntity, mapId);
                 player.sendMessage("Tag Added: " + mapId);
             } else {
                 player.sendMessage("Not on the map");
             }
         }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onDestroy(BlockBreakEvent event) {
-        if (!manager.containsBlock(event.getPlayer(), event.getBlock().getWorld(), BlockPosition.of(event.getBlock().getLocation())))
-            return;
-
-        event.setCancelled(true);
     }
 
 }

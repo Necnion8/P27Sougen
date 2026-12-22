@@ -25,5 +25,5 @@ commands:
     permission: p27sougen.command.sougen
 
 permissions:
-  sougen.command.sougen:
+  p27sougen.command.sougen:
     default: op
