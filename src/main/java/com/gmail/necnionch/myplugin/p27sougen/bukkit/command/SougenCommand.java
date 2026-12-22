@@ -1,5 +1,8 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.command;
 
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.NotExistError;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.PlayerArgument;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.SougenMapArgument;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenItem;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
@@ -14,62 +17,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Optional;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 
 public class SougenCommand extends Command {
-
-    private final SougenManager manager;
-    private final JavaPlugin plugin;
-
-    public static class NotExistError extends CommandError {
-
-        private final Class<?> argType;
-        private final String input;
-
-        public NotExistError(Class<?> argType, String input) {
-            super(null);
-            this.argType = argType;
-            this.input = input;
-        }
-
-        public Class<?> getArgType() {
-            return argType;
-        }
-
-        public String getInput() {
-            return input;
-        }
-    }
-
-    private final Argument<SougenMap> MAP_ARG = new Argument<>() {
-        @Override
-        public SougenMap execute(Context context, String input) {
-            SougenMap map = manager.getMaps().get(input);
-            if (map == null)
-                throw new NotExistError(SougenMap.class, input);
-            return map;
-        }
-
-        @Override
-        public Stream<String> completeEntries(Context context, String input) {
-            return manager.getMaps().keySet().stream();
-        }
-    };
-
-    private final Argument<Player> PLAYER_ARG = new Argument<>() {
-        @Override
-        public Player execute(Context context, String input) {
-            Player player = plugin.getServer().getPlayer(input);
-            if (player == null)
-                throw new NotExistError(Player.class, input);
-            return player;
-        }
-
-        @Override
-        public Stream<String> completeEntries(Context context, String input) {
-            return plugin.getServer().getOnlinePlayers().stream().map(Player::getName);
-        }
-    };
 
     public static Component gradText(TextColor start, TextColor end, String text) {
         Component result = Component.empty();
@@ -82,11 +31,22 @@ public class SougenCommand extends Command {
         return result;
     }
 
+    private final SougenManager manager;
+    private final JavaPlugin plugin;
+    private final Argument<SougenMapArgument.Result> MAP_ARG, MAP_OR_ALL_ARG;
+    private final Argument<Player> PLAYER_ARG = new PlayerArgument();
+    private final Argument<BadgeAddMode> BADGE_ADD_MODE_ARG = createEntriesArgument(BadgeAddMode.class);
+
+    public enum BadgeAddMode {
+        POINT, BUTTON
+    }
 
     public SougenCommand(String name, JavaPlugin plugin, SougenManager manager) {
         super(name, null);
         this.plugin = plugin;
         this.manager = manager;
+        this.MAP_ARG = new SougenMapArgument(manager, false);
+        this.MAP_OR_ALL_ARG = new SougenMapArgument(manager, true);
 
         messagePrefix(gradText(TextColor.fromHexString("#00AA00"), TextColor.fromHexString("#55FFB0"), "| SOUGEN | "));
 
@@ -96,20 +56,38 @@ public class SougenCommand extends Command {
                     .argument("player", PLAYER_ARG);
             c.addChild("unset", executeMapToggle(false))
                     .argument("player", PLAYER_ARG);
-            c.addChild("setanimate", executeMapToggle(true))
+            c.addChild("animset", executeMapToggle(true))
                     .argument("map", MAP_ARG)
                     .argument("player", PLAYER_ARG);
-            c.addChild("unsetanimate", executeMapToggle(true))
+            c.addChild("animunset", executeMapToggle(true))
                     .argument("player", PLAYER_ARG);
         });
+
         addChildApply("giveitem", c -> {
             c.addChildPlayer("toggle", executeGiveItem(SougenItem::createToggle));
             c.addChildPlayer("entitymarker", executeGiveItem(SougenItem::createEntityMarker));
         });
+
+        addChildApply("badge", c -> {
+            c.addChild("list", this::executeBadgeList)
+                    .argument("map", MAP_OR_ALL_ARG);
+            c.addChildPlayer("add", this::executeBadgeAdd)
+                    .argument("map", MAP_OR_ALL_ARG)
+                    .argument(BADGE_ADD_MODE_ARG)
+                    .argumentString("name");
+            c.addChild("remove", this::executeBadgeRemove)
+                    .argument("map", MAP_OR_ALL_ARG)
+                    .argument("name", this::completeMapBadges);
+        });
+
         addChildPlayer("menu-left", executeMenuScroll(0)).hidden();
         addChildPlayer("menu-right", executeMenuScroll(1)).hidden();
         addChildPlayer("menu-up", executeMenuScroll(2)).hidden();
         addChildPlayer("menu-down", executeMenuScroll(3)).hidden();
+
+        // /sougen badge list [map/*]
+        // /sougen badge add (map/*) <point/button> (name)
+        // /sougen badge remove (map/*) (name)
     }
 
     @Override
@@ -145,8 +123,8 @@ public class SougenCommand extends Command {
                 return;
             }
 
-            if (context.arguments().stream().anyMatch(r -> MAP_ARG.equals(r.getArgument()))) {
-                SougenMap map = context.get(MAP_ARG);
+            if (context.getCurrentCommand().getArguments().stream().anyMatch(r -> MAP_ARG.equals(r.getArgument()))) {
+                SougenMap map = context.get(MAP_ARG).selected();
                 manager.addPlayer(player, map.id(), animate);
 
                 if (!player.equals(context.getSenderObject())) {
@@ -177,6 +155,21 @@ public class SougenCommand extends Command {
             inv.addItem(inv.getItemInMainHand());
             inv.setItemInMainHand(itemStack.get());
         };
+    }
+
+    private void executeBadgeList(Context context) {
+        Optional<SougenMapArgument.Result> map = context.getOptional(MAP_OR_ALL_ARG);
+    }
+
+    private void executeBadgeAdd(PlayerSender sender, Context context) {
+        SougenMapArgument.Result map = context.get(MAP_OR_ALL_ARG);
+        BadgeAddMode mode = context.get(BADGE_ADD_MODE_ARG);
+        String name = context.get(StringArg.class);
+    }
+
+    private void executeBadgeRemove(Context context) {
+        SougenMapArgument.Result map = context.get(MAP_OR_ALL_ARG);
+        String name = context.get(StringArg.class);
     }
 
     private SimpleExecutor<PlayerSender> executeMenuScroll(int orientation) {
