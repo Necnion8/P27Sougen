@@ -1,5 +1,7 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit;
 
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.BukkitCommand;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.SougenCommand;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.SougenConfig;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.listener.PlayerFloatingListener;
@@ -7,10 +9,6 @@ import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenItem;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.*;
-import net.kyori.adventure.text.Component;
-import org.bukkit.Material;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -19,10 +17,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -63,6 +58,9 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
 //        badgeConfig.load();
         manager.loadMaps();
         manager.setup();
+
+        BukkitCommand.register(this, new SougenCommand("sougen", this, manager));
+
         getServer().getPluginManager().registerEvents(this, this);
         setupPlayerFloatings();
 
@@ -105,51 +103,9 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
         unregisters.add(PlayerFloatingListener.register(this, manager, controller));
     }
 
+    @SuppressWarnings("unused")
     public SougenManager getManager() {
         return manager;
-    }
-
-    @Override
-    public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
-
-        if (args.length >= 1 && "set".equalsIgnoreCase(args[0])) {
-            Player player = (Player) sender;
-            String mapId = (args.length >= 2) ? args[1] : "test";
-            manager.addPlayer(player, mapId, false);
-
-        } else if (args.length == 1 && "unset".equalsIgnoreCase(args[0])) {
-            Player player = (Player) sender;
-            manager.removePlayer(player, false);
-        } else if (args.length == 1 && "item".equalsIgnoreCase(args[0])) {
-            Player player = (Player) sender;
-            ItemStack itemStack = ItemStack.of(Material.LEVER);
-            itemStack.editMeta(meta -> {
-                meta.displayName(Component.text("Switch"));
-                SougenItem.Type.TOGGLE.setTag(meta.getPersistentDataContainer());
-            });
-
-            PlayerInventory inv = player.getInventory();
-            inv.addItem(inv.getItemInMainHand());
-            inv.setItemInMainHand(itemStack);
-
-            itemStack = ItemStack.of(Material.NAME_TAG);
-            itemStack.editMeta(meta -> {
-                meta.displayName(Component.text("Entity Tag"));
-                SougenItem.Type.ENTITY_MARKER.setTag(meta.getPersistentDataContainer());
-            });
-            inv.addItem(itemStack);
-
-        } else if (args.length == 2 && "menu-left".equalsIgnoreCase(args[0])) {
-            Menus.playMenuScroll(this, (Player) sender, args[1], 0);
-        } else if (args.length == 2 && "menu-right".equalsIgnoreCase(args[0])) {
-            Menus.playMenuScroll(this, (Player) sender, args[1], 1);
-        } else if (args.length == 2 && "menu-up".equalsIgnoreCase(args[0])) {
-            Menus.playMenuScroll(this, (Player) sender, args[1], 2);
-        } else if (args.length == 2 && "menu-down".equalsIgnoreCase(args[0])) {
-            Menus.playMenuScroll(this, (Player) sender, args[1], 3);
-        }
-
-        return true;
     }
 
     @EventHandler
