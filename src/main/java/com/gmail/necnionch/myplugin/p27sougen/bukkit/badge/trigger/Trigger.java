@@ -5,12 +5,16 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @SuppressWarnings("unused")
 public abstract class Trigger {
 
     protected final String name;
     protected final Type type;
     protected @Nullable String badgeId;
+    private final List<TriggerAction> actions = new ArrayList<>();
 
     public Trigger(String name, Type type, @Nullable String badgeId) {
         this.name = name;
@@ -32,6 +36,10 @@ public abstract class Trigger {
 
     public void setBadgeId(@Nullable String badgeId) {
         this.badgeId = badgeId;
+    }
+
+    public List<TriggerAction> actions() {
+        return actions;
     }
 
     public void save(ConfigurationSection config) {

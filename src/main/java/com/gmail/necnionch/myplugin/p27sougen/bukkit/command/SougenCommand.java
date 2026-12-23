@@ -1,9 +1,7 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.command;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.BadgeManager;
-import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.ButtonTrigger;
-import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.PointTrigger;
-import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.Trigger;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.*;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.NotExistError;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.PlayerArgument;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.SougenMapArgument;
@@ -16,6 +14,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.entity.Player;
@@ -25,10 +24,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public class SougenCommand extends Command {
 
@@ -49,6 +50,7 @@ public class SougenCommand extends Command {
     private final Argument<SougenMapArgument.Result> mapArg;
     private final Argument<Player> playerArg = new PlayerArgument();
     private final Argument<TriggerType> triggerTypeArg = createEnumArgument(TriggerType.class);
+    private final Argument<TriggerAction.Type> triggerActionTypeArg = createEnumArgument(TriggerAction.Type.class);
     private final Argument<Trigger> triggerArg;
     private @Nullable Supplier<Boolean> handleReload;
 
@@ -69,7 +71,6 @@ public class SougenCommand extends Command {
         this.badgeManager = badgeManager;
         this.mapArg = new SougenMapArgument(manager, false);
         this.triggerArg = createCollectionArgument(() -> badgeManager.getConfig().getTriggers(), Trigger::getName);
-
 
         messagePrefix(gradText(TextColor.fromHexString("#00AA00"), TextColor.fromHexString("#55FFB0"), "| SOUGEN | "));
 
@@ -101,9 +102,16 @@ public class SougenCommand extends Command {
                     .argumentString("badge-id");
             c.addChild("remove", this::executeTriggerRemove)
                     .argument("name", triggerArg);
+            c.addChildApply("action", cc -> {
+                cc.argument("name", triggerArg);
+                cc.addChild("list", this::executeTriggerActionList).defaultCommand();
+                cc.addChildPlayer("add", this::executeTriggerActionAdd).argument("type", triggerActionTypeArg);
+                cc.addChild("remove", this::executeTriggerActionRemove).argumentInt("index");
+                cc.addChildPlayer("execute", this::executeTriggerAction).argumentInt("index");
+            });
         });
 
-        addChildPlayer("menu-left", executeMenuScroll(0)).hidden();
+        addChildPlayer("menu-left", executeMenuScroll(0)).hidden();  // TODO: 一般権限で実行できるように変更する
         addChildPlayer("menu-right", executeMenuScroll(1)).hidden();
         addChildPlayer("menu-up", executeMenuScroll(2)).hidden();
         addChildPlayer("menu-down", executeMenuScroll(3)).hidden();
@@ -239,6 +247,7 @@ public class SougenCommand extends Command {
                 return;
             }
         }
+        trigger.actions().add(new BadgeAction());
         badgeManager.getConfig().addTriggerToConfig(trigger);
         context.send(Component.text("トリガー " + trigger.getName() + " (" + trigger.getType().name() + ") を追加しました"));
     }
@@ -251,6 +260,96 @@ public class SougenCommand extends Command {
         } else {
             context.send(Component.text("トリガー " + trigger.getName() + " を削除できませんでした", NamedTextColor.RED));
         }
+    }
+
+    private void executeTriggerActionList(Context context) {
+        Trigger trigger = context.get("name", triggerArg);
+
+        if (trigger.actions().isEmpty()) {
+            context.send(Component.text("トリガー " + trigger.getName() + " のアクションはありません", NamedTextColor.RED));
+            return;
+        }
+
+        context.send(Component.text("トリガー " + trigger.getName() + " のアクション一覧:", NamedTextColor.DARK_AQUA));
+        context.send(Component.join(JoinConfiguration.newlines(), IntStream.range(0, trigger.actions().size())
+                .mapToObj(i -> Map.entry(i, trigger.actions().get(i)))
+                .map(e -> {
+                    Integer index = e.getKey();
+                    TriggerAction action = e.getValue();
+
+                    TextComponent.Builder text = Component.text()
+                            .append(Component.text(index + ". ", NamedTextColor.GRAY))
+                            .append(Component.text(action.getType().name() + " ", NamedTextColor.WHITE));
+
+                    Component infoText = action.infoText();
+                    if (infoText != null) {
+                        text.append(infoText.colorIfAbsent(NamedTextColor.GRAY));
+                    }
+                    return text.build()
+                            .clickEvent(ClickEvent.runCommand("/sougen trigger action " + trigger.getName() + " execute " + index))
+                            .hoverEvent(HoverEvent.showText(Component.text("クリックしてこのアクションを実行")));
+                }).collect(Collectors.toList())));
+    }
+
+    private void executeTriggerActionAdd(PlayerSender sender, Context context) {
+        Player player = (Player) sender.getInstance();
+        Trigger trigger = context.get(triggerArg);
+        TriggerAction.Type actionType = context.get(triggerActionTypeArg);
+
+        TriggerAction action = actionType.getProvider().create(player);
+        if (action == null) {
+            context.send(Component.text("アクション(" + actionType.name() + ") を作成できませんでした", NamedTextColor.RED));
+            return;
+        }
+
+        trigger.actions().add(action);
+        badgeManager.getConfig().save();
+        context.send(Component.text("トリガー " + trigger.getName() + " にアクション #" + (trigger.actions().size() - 1) + " (" + actionType.name() + ") を追加しました"));
+    }
+
+    private void executeTriggerActionRemove(Context context) {
+        Trigger trigger = context.get("name", triggerArg);
+        Integer index = context.get(IntArg.class);
+
+        if (trigger.actions().isEmpty()) {
+            context.send(Component.text("トリガー " + trigger.getName() + " にはアクションがありません", NamedTextColor.RED));
+            return;
+        }
+
+        if (index < 0 || trigger.actions().size() <= index) {
+            context.send(Component.text("指定されたインデックスは範囲外です。0 から " + (trigger.actions().size() - 1) + " までです", NamedTextColor.RED));
+            return;
+        }
+
+        TriggerAction action = trigger.actions().remove((int) index);
+        badgeManager.getConfig().save();
+        context.send(Component.text("トリガー " + trigger.getName() + " からアクション (" + action.getType().name() + ") を削除しました"));
+    }
+
+    private void executeTriggerAction(PlayerSender sender, Context context) {
+        Player player = (Player) sender.getInstance();
+        Trigger trigger = context.get("name", triggerArg);
+        Integer index = context.get(IntArg.class);
+
+        SougenMap map = manager.getPlayerMap(player);
+        if (map == null) {
+            context.send(Component.text("アクションの実行には想現マップを設定している必要があります", NamedTextColor.RED));
+            return;
+        }
+
+        if (trigger.actions().isEmpty()) {
+            context.send(Component.text("トリガー " + trigger.getName() + " にはアクションがありません", NamedTextColor.RED));
+            return;
+        }
+
+        if (index < 0 || trigger.actions().size() <= index) {
+            context.send(Component.text("指定されたインデックスは範囲外です。0 から " + (trigger.actions().size() - 1) + " までです", NamedTextColor.RED));
+            return;
+        }
+
+        TriggerAction action = trigger.actions().get(index);
+        context.send(Component.text("トリガー " + trigger.getName() + " のアクション #" + index + " " + action.getType().name() + " を実行します"));
+        action.execute(player, trigger, map);
     }
 
     private SimpleExecutor<PlayerSender> executeMenuScroll(int orientation) {

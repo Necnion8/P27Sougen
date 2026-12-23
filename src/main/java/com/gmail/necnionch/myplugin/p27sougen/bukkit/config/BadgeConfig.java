@@ -1,12 +1,14 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.config;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.Trigger;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.TriggerAction;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.logging.Level;
+import java.util.stream.IntStream;
 
 public class BadgeConfig extends BukkitConfiguration {
 
@@ -25,6 +27,23 @@ public class BadgeConfig extends BukkitConfiguration {
             loadTriggers(triggers);
         }
         return super.onLoaded();
+    }
+
+    @Override
+    public boolean save() {
+        triggers.forEach((key, value) -> {
+            if (value.actions().isEmpty()) {
+                config.set("triggers." + key + ".actions", null);
+            } else {
+                IntStream.range(0, value.actions().size()).forEach(index -> {
+                    TriggerAction action = value.actions().get(index);
+                    ConfigurationSection section = config.createSection("triggers." + key + ".actions." + index);
+                    action.save(section);
+                    section.set("type", action.getType().name().toLowerCase(Locale.ROOT));
+                });
+            }
+        });
+        return super.save();
     }
 
     private void loadTriggers(ConfigurationSection config) {
@@ -48,6 +67,33 @@ public class BadgeConfig extends BukkitConfiguration {
             } catch (Throwable e) {
                 log.log(Level.WARNING, "Failed to load trigger " + triggerName, e);
                 continue;
+            }
+
+            ConfigurationSection actionsSection = section.getConfigurationSection("actions");
+            if (actionsSection != null) {
+                actionsSection.getKeys(false).stream().map(actionsSection::getConfigurationSection).forEachOrdered(actionSection -> {
+                    if (actionSection == null) return;
+                    String actionType = actionSection.getString("type");
+                    if (actionType == null) return;
+
+                    TriggerAction.Provider<?> actionProvider;
+                    try {
+                        actionProvider = TriggerAction.Type.valueOf(actionType.toUpperCase()).getProvider();
+                    } catch (IllegalArgumentException e) {
+                        log.warning("Unknown trigger action type: " + actionType);
+                        return;
+                    }
+
+                    TriggerAction action;
+                    try {
+                        action = actionProvider.load(actionSection);
+                    } catch (Throwable e) {
+                        log.log(Level.WARNING, "Failed to load trigger action " + actionType, e);
+                        return;
+                    }
+
+                    trigger.actions().add(action);
+                });
             }
 
             addTrigger(trigger);

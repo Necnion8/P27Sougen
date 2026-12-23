@@ -5,12 +5,11 @@ import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.stats.TriggerActionSt
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.ButtonTrigger;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.PointTrigger;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
-import com.gmail.necnionch.myplugin.p27sougen.bukkit.event.PlayerTriggeredEvent;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.event.PlayerTriggerEvent;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Badges;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.BlockPosition;
-import com.gmail.necnionch.myplugin.statbadge.bukkit.stats.PlayerAction;
 import org.bukkit.Location;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
@@ -28,7 +27,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Instant;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -172,13 +170,7 @@ public class BadgeManager implements Listener {
         if (blockPosition.equals(pressureTracked.get(player.getUniqueId()))) return;
         pressureTracked.put(player.getUniqueId(), blockPosition);
 
-        ButtonTrigger trigger = nearPoint.get();
-
-        if (!new PlayerTriggeredEvent(player, trigger).callEvent())
-            return;
-
-        PlayerAction action = new PlayerAction(player.getUniqueId(), TriggerActionStats.TYPE, Instant.now(), trigger.getName(), map.id(), null, 1);
-        Badges.addAction(player, action);
+        new PlayerTriggerEvent(player, nearPoint.get(), map).callEvent();
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -211,13 +203,12 @@ public class BadgeManager implements Listener {
         if (moveTracked.contains(player.getUniqueId())) return;
         moveTracked.add(player.getUniqueId());
 
-        PointTrigger trigger = nearPoint.get();
+        new PlayerTriggerEvent(player, nearPoint.get(), map).callEvent();
+    }
 
-        if (!new PlayerTriggeredEvent(player, trigger).callEvent())
-            return;
-
-        PlayerAction action = new PlayerAction(player.getUniqueId(), TriggerActionStats.TYPE, Instant.now(), trigger.getName(), map.id(), null, 1);
-        Badges.addAction(player, action);
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTriggered(PlayerTriggerEvent event) {
+        event.getTrigger().actions().forEach(a -> a.execute(event.getPlayer(), event.getTrigger(), event.getPlayerMap()));
     }
 
 }
