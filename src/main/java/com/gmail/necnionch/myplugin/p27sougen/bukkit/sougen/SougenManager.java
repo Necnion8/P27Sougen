@@ -316,6 +316,10 @@ public class SougenManager implements Listener {
         return schematic.blockDataList().get(index);
     }
 
+    public SougenConfig getConfig() {
+        return config;
+    }
+
     // --- Lifecycle / Events ---
 
     public void setup() {

@@ -50,7 +50,7 @@ public class TriggerActionStats extends PlayerActionStats {
 
         @Override
         public PlayerActionStats create(UUID uuid, ConfigurationSection config, long targetValue) throws ConfigurationError {
-            String triggerName = Optional.ofNullable(config.getString("name")).orElse("");
+            String triggerName = Optional.ofNullable(config.getString("trigger")).orElse("");
             String map = config.getString("map");
             return new TriggerActionStats(uuid, 0, targetValue, triggerName, map);
         }

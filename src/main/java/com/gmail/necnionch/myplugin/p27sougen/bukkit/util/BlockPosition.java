@@ -24,6 +24,10 @@ public record BlockPosition(int x, int y, int z) {
         return io.papermc.paper.math.Position.block(x, y, z);
     }
 
+    public static BlockPosition of(org.bukkit.Location location) {
+        return new BlockPosition(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
     public org.bukkit.Location toBukkitLocation(org.bukkit.World world) {
         return new org.bukkit.Location(world, x, y, z);
     }

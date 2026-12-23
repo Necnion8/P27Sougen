@@ -5,10 +5,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.logging.Level;
 
 public class BadgeConfig extends BukkitConfiguration {
@@ -61,6 +58,10 @@ public class BadgeConfig extends BukkitConfiguration {
         return triggers.get(name);
     }
 
+    public Collection<Trigger> getTriggers() {
+        return Collections.unmodifiableCollection(triggers.values());
+    }
+
     public <T extends Trigger> List<T> getTriggers(Class<T> triggerClass) {
         return triggers.values().stream()
                 .filter(triggerClass::isInstance)
@@ -79,6 +80,19 @@ public class BadgeConfig extends BukkitConfiguration {
         section.set("type", trigger.getType().name().toLowerCase(Locale.ROOT));
         trigger.save(section);
         save();
+    }
+
+    public @Nullable Trigger removeTrigger(String name) {
+        return triggers.remove(name);
+    }
+
+    public @Nullable Trigger removeTriggerFromConfig(String name) {
+        Trigger removed = removeTrigger(name);
+        if (config.contains("triggers." + name)) {
+            config.set("triggers." + name, null);
+            save();
+        }
+        return removed;
     }
 
 }

@@ -13,6 +13,7 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -1081,23 +1082,21 @@ public class Command {
 
     public static class EntriesArg<T> extends Argument<T> {
 
-        private final Map<String, T> entries;
+        private final Supplier<Map<String, T>> entries;
         private final Function<String, String> keyFormatter;
 
-        public EntriesArg(Map<String, T> entries, Function<String, String> keyFormatter) {
-            this.entries = entries.entrySet().stream()
-                    .collect(Collectors.toMap(e -> keyFormatter.apply(e.getKey()), Map.Entry::getValue));
+        public EntriesArg(Supplier<Map<String, T>> entries, Function<String, String> keyFormatter) {
+            this.entries = entries;
             this.keyFormatter = keyFormatter;
         }
 
-        public EntriesArg(Map<String, T> entries) {
-            this.entries = new HashMap<>(entries);
-            this.keyFormatter = s -> s;
+        public EntriesArg(Supplier<Map<String, T>> entries) {
+            this(entries, s -> s);
         }
 
         @Override
         public T execute(Context context, String input) {
-            T entry = entries.get(keyFormatter.apply(input));
+            T entry = entries.get().get(keyFormatter.apply(input));
             if (entry == null)
                 throw new InvalidArgumentError.InExecuting();
             return entry;
@@ -1105,26 +1104,24 @@ public class Command {
 
         @Override
         public Stream<String> completeEntries(Context context, String input) {
-            return entries.keySet().stream();
+            return entries.get().keySet().stream();
         }
     }
 
-    public static <T> EntriesArg<T> createEntriesArgument(Map<String, T> entries, Function<String, String> keyFormatter) {
+    public static <T> EntriesArg<T> createMapArgument(Supplier<Map<String, T>> entries, Function<String, String> keyFormatter) {
         return new EntriesArg<>(entries, keyFormatter);
     }
 
-    public static <T> EntriesArg<T> createEntriesArgument(Collection<T> entries, Function<T, String> formatter) {
+    public static <T> EntriesArg<T> createCollectionArgument(Supplier<Collection<T>> entries, Function<T, String> formatter) {
         return new EntriesArg<>(
-                entries.stream().collect(Collectors.toMap(formatter, e -> e)),
+                () -> entries.get().stream().collect(Collectors.toMap(formatter, e -> e)),
                 s -> s.toLowerCase(Locale.ENGLISH)
         );
     }
 
-    public static <T extends Enum<T>> EntriesArg<T> createEntriesArgument(Class<T> enumType) {
-        return createEntriesArgument(
-                Arrays.asList(enumType.getEnumConstants()),
-                s -> s.name().toLowerCase(Locale.ENGLISH)
-        );
+    public static <T extends Enum<T>> EntriesArg<T> createEnumArgument(Class<T> enumType) {
+        List<T> values = Arrays.asList(enumType.getEnumConstants());
+        return createCollectionArgument(() -> values, s -> s.name().toLowerCase(Locale.ENGLISH));
     }
 
     // error

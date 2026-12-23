@@ -1,7 +1,9 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.command;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.BadgeManager;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.ButtonTrigger;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.PointTrigger;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.Trigger;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.NotExistError;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.PlayerArgument;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.SougenMapArgument;
@@ -11,6 +13,9 @@ import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.BlockPosition;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Menus;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.entity.Player;
@@ -18,12 +23,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 public class SougenCommand extends Command {
-
-    private final BadgeManager badgeManager;
 
     public static Component gradText(TextColor start, TextColor end, String text) {
         Component result = Component.empty();
@@ -37,10 +42,12 @@ public class SougenCommand extends Command {
     }
 
     private final SougenManager manager;
+    private final BadgeManager badgeManager;
     private final JavaPlugin plugin;
-    private final Argument<SougenMapArgument.Result> MAP_ARG, MAP_OR_ALL_ARG;
-    private final Argument<Player> PLAYER_ARG = new PlayerArgument();
-    private final Argument<TriggerType> TRIGGER_TYPE_ARG = createEntriesArgument(TriggerType.class);
+    private final Argument<SougenMapArgument.Result> mapArg;
+    private final Argument<Player> playerArg = new PlayerArgument();
+    private final Argument<TriggerType> triggerTypeArg = createEnumArgument(TriggerType.class);
+    private final Argument<Trigger> triggerArg;
 
     public enum TriggerType {
         POINT, BUTTON
@@ -51,22 +58,23 @@ public class SougenCommand extends Command {
         this.plugin = plugin;
         this.manager = manager;
         this.badgeManager = badgeManager;
-        this.MAP_ARG = new SougenMapArgument(manager, false);
-        this.MAP_OR_ALL_ARG = new SougenMapArgument(manager, true);
+        this.mapArg = new SougenMapArgument(manager, false);
+        this.triggerArg = createCollectionArgument(() -> badgeManager.getConfig().getTriggers(), Trigger::getName);
+
 
         messagePrefix(gradText(TextColor.fromHexString("#00AA00"), TextColor.fromHexString("#55FFB0"), "| SOUGEN | "));
 
         addChildApply("map", c -> {
             c.addChild("set", executeMapToggle(false))
-                    .argument("map", MAP_ARG)
-                    .argument("player", PLAYER_ARG);
+                    .argument("map", mapArg)
+                    .argument("player", playerArg);
             c.addChild("unset", executeMapToggle(false))
-                    .argument("player", PLAYER_ARG);
+                    .argument("player", playerArg);
             c.addChild("animset", executeMapToggle(true))
-                    .argument("map", MAP_ARG)
-                    .argument("player", PLAYER_ARG);
+                    .argument("map", mapArg)
+                    .argument("player", playerArg);
             c.addChild("animunset", executeMapToggle(true))
-                    .argument("player", PLAYER_ARG);
+                    .argument("player", playerArg);
         });
 
         addChildApply("giveitem", c -> {
@@ -75,15 +83,13 @@ public class SougenCommand extends Command {
         });
 
         addChildApply("trigger", c -> {
-            c.addChild("list", this::executeTriggerList)
-                    .argument("map", MAP_OR_ALL_ARG);
+            c.addChild("list", this::executeTriggerList);
             c.addChildPlayer("add", this::executeTriggerAdd)
-                    .argument("map", MAP_OR_ALL_ARG)
-                    .argument(TRIGGER_TYPE_ARG)
-                    .argumentString("name");
+                    .argument("type", triggerTypeArg)
+                    .argumentString("name")
+                    .argumentString("badge-id");
             c.addChild("remove", this::executeTriggerRemove)
-                    .argument("map", MAP_OR_ALL_ARG);
-//                    .argument("name", );
+                    .argument("name", triggerArg);
         });
 
         addChildPlayer("menu-left", executeMenuScroll(0)).hidden();
@@ -113,7 +119,7 @@ public class SougenCommand extends Command {
 
     private Executor executeMapToggle(boolean animate) {
         return context -> {
-            Optional<Player> playerArg = context.getOptional(PLAYER_ARG);
+            Optional<Player> playerArg = context.getOptional(this.playerArg);
 
             Player player;
             if (playerArg.isPresent()) {
@@ -125,8 +131,8 @@ public class SougenCommand extends Command {
                 return;
             }
 
-            if (context.getCurrentCommand().getArguments().stream().anyMatch(r -> MAP_ARG.equals(r.getArgument()))) {
-                SougenMap map = context.get(MAP_ARG).selected();
+            if (context.getCurrentCommand().getArguments().stream().anyMatch(r -> mapArg.equals(r.getArgument()))) {
+                SougenMap map = context.get(mapArg).selected();
                 manager.addPlayer(player, map.id(), animate);
 
                 if (!player.equals(context.getSenderObject())) {
@@ -160,21 +166,63 @@ public class SougenCommand extends Command {
     }
 
     private void executeTriggerList(Context context) {
-        Optional<SougenMapArgument.Result> map = context.getOptional(MAP_OR_ALL_ARG);
+        Collection<Trigger> triggers = badgeManager.getConfig().getTriggers();
+        if (triggers.isEmpty()) {
+            context.send(Component.text("設定されているトリガーはありません"));
+            return;
+        }
+
+        context.send(Component.text("トリガー一覧:", NamedTextColor.DARK_AQUA));
+        context.send(Component.join(JoinConfiguration.newlines(), triggers.stream().map(trigger -> {
+            TextComponent.Builder text = Component.text()
+                    .append(Component.text("- ", NamedTextColor.GRAY))
+                    .append(Component.text(trigger.getName(), NamedTextColor.WHITE))
+                    .append(Component.text(" (" + trigger.getType().name() + ")", NamedTextColor.GRAY));
+
+            if (trigger instanceof Trigger.Positioned positioned) {
+                BlockPosition pos = positioned.getPosition();
+                text.append(Component.text(" (" + pos.x() + ", " + pos.y() + ", " + pos.z() + ")", NamedTextColor.GRAY)
+                        .clickEvent(ClickEvent.runCommand(String.format("/tp @s %.1f %d %.1f ~ 90", pos.x() + .5, pos.y(), pos.z() + .5)))
+                );
+            }
+
+            return text;
+        }).collect(Collectors.toList())));
     }
 
     private void executeTriggerAdd(PlayerSender sender, Context context) {
         Player player = (Player) sender.getInstance();
-        SougenMapArgument.Result map = context.get(MAP_OR_ALL_ARG);
-        TriggerType mode = context.get(TRIGGER_TYPE_ARG);
-        String name = context.get(StringArg.class);
+        TriggerType mode = context.get(triggerTypeArg);
+        String name = context.get("name", StringArg.class);
+        String badgeId = context.getOptional("badge-id", StringArg.class).orElse(null);
 
-        badgeManager.getConfig().addTriggerToConfig(new PointTrigger(name, BlockPosition.of(player.getLocation().toBlock())));
+        Trigger exists = badgeManager.getConfig().getTrigger(name);
+        if (exists != null) {
+            context.send(Component.text("トリガー " + exists.getName() + " (" + exists.getType().name() + ") は既に追加されています", NamedTextColor.RED));
+            return;
+        }
+
+        BlockPosition blockPosition = BlockPosition.of(player.getLocation());
+        Trigger trigger;
+        switch (mode) {
+            case POINT -> trigger = new PointTrigger(name, badgeId, blockPosition);
+            case BUTTON -> trigger = new ButtonTrigger(name, badgeId, blockPosition);
+            default -> {
+                return;
+            }
+        }
+        badgeManager.getConfig().addTriggerToConfig(trigger);
+        context.send(Component.text("トリガー " + trigger.getName() + " (" + trigger.getType().name() + ") を追加しました"));
     }
 
     private void executeTriggerRemove(Context context) {
-        SougenMapArgument.Result map = context.get(MAP_OR_ALL_ARG);
-        String name = context.get(StringArg.class);
+        Trigger trigger = context.get(triggerArg);
+        boolean removed = badgeManager.getConfig().removeTriggerFromConfig(trigger.getName()) != null;
+        if (removed) {
+            context.send(Component.text("トリガー " + trigger.getName() + " (" + trigger.getType().name() + ") を削除しました"));
+        } else {
+            context.send(Component.text("トリガー " + trigger.getName() + " を削除できませんでした", NamedTextColor.RED));
+        }
     }
 
     private SimpleExecutor<PlayerSender> executeMenuScroll(int orientation) {

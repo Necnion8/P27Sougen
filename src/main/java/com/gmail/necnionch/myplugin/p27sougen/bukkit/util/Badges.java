@@ -1,6 +1,7 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.util;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
+import com.gmail.necnionch.myplugin.statbadge.bukkit.badge.Badge;
 import com.gmail.necnionch.myplugin.statbadge.bukkit.plugin.StatBadgePluginInterface;
 import com.gmail.necnionch.myplugin.statbadge.bukkit.plugin.StatManager;
 import com.gmail.necnionch.myplugin.statbadge.bukkit.stats.ActionType;
@@ -11,6 +12,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Optional;
+import java.util.UUID;
 
 public class Badges {
 
@@ -74,6 +76,11 @@ public class Badges {
     public static void removePlayerActionStatsProvider(ActionType type) {
         if (!available() || STATS == null) return;
         STATS.removePlayerActionStatsProvider(type);
+    }
+
+    public static Optional<Boolean> isCompletedBadge(UUID playerId, String badgeId) {
+        if (!available() || STATS == null) return Optional.empty();
+        return STATS.getPlayerBadge(playerId, badgeId).map(Badge::isCompleted);
     }
 
 }
