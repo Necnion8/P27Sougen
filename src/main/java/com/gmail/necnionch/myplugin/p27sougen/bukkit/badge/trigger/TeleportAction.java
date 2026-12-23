@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 public class TeleportAction extends TriggerAction {
 
     private final Location destination;
+    private boolean silent;
 
     public TeleportAction(Location destination) {
         super(Type.TELEPORT);
@@ -20,6 +21,14 @@ public class TeleportAction extends TriggerAction {
 
     public Location getDestination() {
         return destination;
+    }
+
+    public boolean isSilent() {
+        return silent;
+    }
+
+    public void setSilent(boolean silent) {
+        this.silent = silent;
     }
 
     @Override
@@ -31,7 +40,7 @@ public class TeleportAction extends TriggerAction {
     @Override
     public void execute(Player player, Trigger trigger, SougenMap map) {
         player.teleportAsync(destination).whenComplete((r, ex) -> {
-            if (ex != null) return;
+            if (ex != null || silent) return;
             player.playSound(destination, Sound.ENTITY_PLAYER_TELEPORT, 1f, 1f);
         });
     }
@@ -39,6 +48,7 @@ public class TeleportAction extends TriggerAction {
     @Override
     public void save(ConfigurationSection config) {
         config.set("destination", destination);
+        config.set("silent", false);
     }
 
 
@@ -46,7 +56,9 @@ public class TeleportAction extends TriggerAction {
 
         @Override
         public TeleportAction load(ConfigurationSection config) {
-            return new TeleportAction(config.getSerializable("destination", Location.class));
+            TeleportAction action = new TeleportAction(config.getSerializable("destination", Location.class));
+            action.setSilent(config.getBoolean("silent", false));
+            return action;
         }
 
         @Override

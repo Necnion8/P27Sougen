@@ -24,6 +24,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -111,10 +112,13 @@ public class SougenCommand extends Command {
             });
         });
 
-        addChildPlayer("menu-left", executeMenuScroll(0)).hidden();  // TODO: 一般権限で実行できるように変更する
-        addChildPlayer("menu-right", executeMenuScroll(1)).hidden();
-        addChildPlayer("menu-up", executeMenuScroll(2)).hidden();
-        addChildPlayer("menu-down", executeMenuScroll(3)).hidden();
+        addChildApply("mscr", c -> {
+            c.hidden();
+            c.addChild("left", executeMenuScroll(0));
+            c.addChild("right", executeMenuScroll(1));
+            c.addChild("up", executeMenuScroll(2));
+            c.addChild("down", executeMenuScroll(3));
+        });
     }
 
     @Override
@@ -352,10 +356,13 @@ public class SougenCommand extends Command {
         action.execute(player, trigger, map);
     }
 
-    private SimpleExecutor<PlayerSender> executeMenuScroll(int orientation) {
-        return (sender, args) -> {
-            if (args.length == 0) return;
-            Menus.playMenuScroll(plugin, (Player) sender.getInstance(), args[0], orientation);
+    private Executor executeMenuScroll(int orientation) {
+        return context -> {
+            List<String> args = context.argsList();
+            if (args.size() < 2) return;
+            Player player = plugin.getServer().getPlayer(args.get(0));
+            if (player == null) return;
+            Menus.playMenuScroll(plugin, player, args.get(1), orientation);
         };
     }
 
