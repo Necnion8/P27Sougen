@@ -22,10 +22,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 public class SougenCommand extends Command {
@@ -48,9 +50,16 @@ public class SougenCommand extends Command {
     private final Argument<Player> playerArg = new PlayerArgument();
     private final Argument<TriggerType> triggerTypeArg = createEnumArgument(TriggerType.class);
     private final Argument<Trigger> triggerArg;
+    private @Nullable Supplier<Boolean> handleReload;
 
     public enum TriggerType {
         POINT, BUTTON
+    }
+
+    public static SougenCommand register(JavaPlugin plugin, String name, SougenManager sougenManager, BadgeManager badgeManager) {
+        SougenCommand command = new SougenCommand(name, plugin, sougenManager, badgeManager);
+        BukkitCommand.register(plugin, command);
+        return command;
     }
 
     public SougenCommand(String name, JavaPlugin plugin, SougenManager manager, BadgeManager badgeManager) {
@@ -63,6 +72,8 @@ public class SougenCommand extends Command {
 
 
         messagePrefix(gradText(TextColor.fromHexString("#00AA00"), TextColor.fromHexString("#55FFB0"), "| SOUGEN | "));
+
+        addChild("reload", this::executeReload);
 
         addChildApply("map", c -> {
             c.addChild("set", executeMapToggle(false))
@@ -115,6 +126,23 @@ public class SougenCommand extends Command {
             }
         }
         return super.processError(context, error);
+    }
+
+    private void executeReload(Context context) {
+        if (handleReload == null) return;
+        boolean result;
+        try {
+            result = handleReload.get();
+        } catch (Exception e) {
+            plugin.getLogger().log(Level.SEVERE, "Exception in reload", e);
+            context.send(Component.text("再読み込みできませんでした。内部エラーです", NamedTextColor.RED));
+            return;
+        }
+        if (result) {
+            context.send(Component.text("再読み込みしました", NamedTextColor.GOLD));
+        } else {
+            context.send(Component.text("再読み込みできませんでした", NamedTextColor.RED));
+        }
     }
 
     private Executor executeMapToggle(boolean animate) {
@@ -230,6 +258,10 @@ public class SougenCommand extends Command {
             if (args.length == 0) return;
             Menus.playMenuScroll(plugin, (Player) sender.getInstance(), args[0], orientation);
         };
+    }
+
+    public void setHandleReload(@Nullable Supplier<Boolean> handleReload) {
+        this.handleReload = handleReload;
     }
 
 }

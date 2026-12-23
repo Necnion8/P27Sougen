@@ -316,6 +316,24 @@ public class SougenManager implements Listener {
         return schematic.blockDataList().get(index);
     }
 
+    public void savePlayerMapId(Player player) {
+        String mapId = players.get(player);
+        PersistentDataContainer pdc = player.getPersistentDataContainer();
+        if (mapId != null) {
+            pdc.set(PDC_ENTITY_MAP_ID, PersistentDataType.STRING, mapId);
+        } else {
+            pdc.remove(PDC_ENTITY_MAP_ID);
+        }
+    }
+
+    public void loadPlayerMapId(Player player) {
+        PersistentDataContainer pdc = player.getPersistentDataContainer();
+        String mapId = pdc.get(PDC_ENTITY_MAP_ID, PersistentDataType.STRING);
+        if (mapId != null && maps.containsKey(mapId)) {
+            players.put(player, mapId);
+        }
+    }
+
     public SougenConfig getConfig() {
         return config;
     }
@@ -345,7 +363,7 @@ public class SougenManager implements Listener {
         clearAll();
     }
 
-    private void clearAll() {
+    public void clearAll() {
         stopPortalProximityTasks();
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             String mapId = players.get(player);
@@ -417,6 +435,17 @@ public class SougenManager implements Listener {
         }
     }
 
+    public void loadOnlinePlayers() {
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            loadPlayerMapId(player);
+            handlePlayerChangedWorld(player);
+        }
+    }
+
+    public void saveOnlinePlayers() {
+        plugin.getServer().getOnlinePlayers().forEach(this::savePlayerMapId);
+    }
+
     private void onBlockChangeSending(PacketEvent event) {
         Player player = event.getPlayer();
         SougenMap map = maps.get(players.get(player));
@@ -447,28 +476,14 @@ public class SougenManager implements Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        PersistentDataContainer pdc = player.getPersistentDataContainer();
-        String mapId = pdc.get(PDC_ENTITY_MAP_ID, PersistentDataType.STRING);
-
-        if (mapId != null && maps.containsKey(mapId)) {
-            players.put(player, mapId);
-        }
-
+        loadPlayerMapId(player);
         handlePlayerChangedWorld(player);
     }
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-
-        String mapId = players.get(player);
-        PersistentDataContainer pdc = player.getPersistentDataContainer();
-        if (mapId != null) {
-            pdc.set(PDC_ENTITY_MAP_ID, PersistentDataType.STRING, mapId);
-        } else {
-            pdc.remove(PDC_ENTITY_MAP_ID);
-        }
-
+        savePlayerMapId(player);
         cancelAllAnimations(player);
         clearTemporaryPortalsForPlayer(player);
         removePlayer(player, false);

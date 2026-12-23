@@ -42,11 +42,11 @@ public class BadgeManager implements Listener {
     private final SougenManager sougenManager;
     private @Nullable BukkitTask particleTask;
 
-    public BadgeManager(JavaPlugin plugin, Logger logger, SougenManager sougenManager, BadgeConfig config) {
+    public BadgeManager(JavaPlugin plugin, Logger logger, BadgeConfig config, SougenManager sougenManager) {
         this.plugin = plugin;
         this.logger = logger;
-        this.sougenManager = sougenManager;
         this.config = config;
+        this.sougenManager = sougenManager;
     }
 
     public Logger getLogger() {

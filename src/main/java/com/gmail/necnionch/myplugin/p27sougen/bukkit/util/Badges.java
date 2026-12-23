@@ -1,6 +1,5 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.util;
 
-import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
 import com.gmail.necnionch.myplugin.statbadge.bukkit.badge.Badge;
 import com.gmail.necnionch.myplugin.statbadge.bukkit.plugin.StatBadgePluginInterface;
 import com.gmail.necnionch.myplugin.statbadge.bukkit.plugin.StatManager;
@@ -35,33 +34,17 @@ public class Badges {
         return HAS_CLASS && Bukkit.getServer().getPluginManager().isPluginEnabled("StatBadge");
     }
 
-    public static Optional<Runnable> register(JavaPlugin plugin, BadgeConfig config) {
+    public static Optional<Runnable> register(JavaPlugin plugin) {
         if (!available()) return Optional.empty();
         if (!(plugin.getServer().getPluginManager().getPlugin("StatBadge") instanceof StatBadgePluginInterface sb))
             return Optional.empty();
 
         STATS = sb.getStatManager();
-//        Listener listener = HAS_CLASS_SERVER_SWITCH_EVENT ? createServerSwitchEventListener(event -> {
-//            PlayerAction action = new PlayerAction(event.getPlayer().getUniqueId(), ServerChangedActionStats.TYPE, Instant.now(), event.getFromServer(), null, null, 1);
-//            context.stats.addAction(event.getPlayer(), action);
-//        }) : null;
-//
-//        if (listener != null) {
-//            plugin.getServer().getPluginManager().registerEvents(listener, plugin);
-//            context.stats.addPlayerActionStatsProvider(ServerChangedActionStats.TYPE, new ServerChangedActionStats.Provider(plugin));
-//        }
-
         return Optional.of(() -> {
             STATS.removeProviders(plugin);
             STATS = null;
         });
     }
-
-    public static void reloadBadges(BadgeConfig config) {
-//        if (notRegistered()) return;
-//        context.stats.removeProviders(context.plugin);  // ServerChangedを忘れない
-    }
-
 
     public static void addAction(Player player, PlayerAction action) {
         if (!available() || STATS == null) throw new IllegalStateException("StatBadge not available");

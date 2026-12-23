@@ -1,7 +1,6 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.BadgeManager;
-import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.BukkitCommand;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.SougenCommand;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.SougenConfig;
@@ -37,7 +36,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
     private final SougenConfig sougenConfig = new SougenConfig(this);
     private final SougenManager sougenManager = new SougenManager(this, getLogger(), sougenConfig);
     private final BadgeConfig badgeConfig = new BadgeConfig(this);
-    private final BadgeManager badgeManager = new BadgeManager(this, getLogger(), sougenManager, badgeConfig);
+    private final BadgeManager badgeManager = new BadgeManager(this, getLogger(), badgeConfig, sougenManager);
     private final List<Runnable> unregisters = new ArrayList<>();
 
     @Override
@@ -60,16 +59,18 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
         badgeManager.activateTriggers();
 
         // command
-        BukkitCommand.register(this, new SougenCommand("sougen", this, sougenManager, badgeManager));
+        SougenCommand.register(this, "sougen", sougenManager, badgeManager).setHandleReload(this::reloadAll);
 
         // extra
         getServer().getPluginManager().registerEvents(this, this);
         setupPlayerFloatings();
         setupSecondHookPlugins();
+        sougenManager.loadOnlinePlayers();
     }
 
     @Override
     public void onDisable() {
+        sougenManager.saveOnlinePlayers();
         badgeManager.deactivateTriggers();
         sougenManager.shutdown();
         for (Runnable runnable : unregisters.reversed()) {
@@ -118,11 +119,21 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
             getLogger().info("Chair API Hooked!");
             unregisters.add(handler);
         });
-        Badges.register(this, badgeConfig).ifPresent(handler -> {
+        Badges.register(this).ifPresent(handler -> {
             getLogger().info("Badge API Hooked!");
             unregisters.add(handler);
             badgeManager.initBadgeProvider().ifPresent(unregisters::add);
         });
+    }
+
+    public boolean reloadAll() {
+        sougenManager.saveOnlinePlayers();
+        sougenManager.clearAll();
+        sougenConfig.load();
+        badgeConfig.load();
+        sougenManager.loadMaps();
+        sougenManager.loadOnlinePlayers();
+        return true;
     }
 
     @SuppressWarnings("unused")
