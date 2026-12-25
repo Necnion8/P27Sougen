@@ -23,11 +23,13 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.player.*;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -487,7 +489,6 @@ public class SougenManager implements Listener {
         cancelAllAnimations(player);
         clearTemporaryPortalsForPlayer(player);
         removePlayer(player, false);
-        clearBerries(player);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -552,13 +553,6 @@ public class SougenManager implements Listener {
 
         List<Entity> taggedEntities = loadTaggedEntitiesFrom(world);
         updateEntityVisibility(player, mapId, taggedEntities, true);
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onPlayerTeleport(PlayerTeleportEvent event) {
-        if (event.getTo().getWorld().equals(event.getFrom().getWorld())) return;
-        if (!containsPlayerInMapWorld(event.getPlayer())) return;
-        clearBerries(event.getPlayer());
     }
 
     @EventHandler
@@ -757,19 +751,6 @@ public class SougenManager implements Listener {
 
     private void stopPortalProximityTasks() {
         portalController.stopPortalProximityTasks();
-    }
-
-    // --- Fun Utility ---
-
-    public int clearBerries(Player player) {
-        int count = 0;
-        for (ItemStack itemStack : player.getInventory()) {
-            if (SougenItem.Type.BERRY.hasTag(itemStack)) {
-                count += itemStack.getAmount();
-                itemStack.setAmount(0);
-            }
-        }
-        return count;
     }
 
 }

@@ -1,9 +1,11 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.SougenPlugin;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Items;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -14,28 +16,60 @@ import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
+@SuppressWarnings("unused")
 public class SougenItem {
 
     public static final NamespacedKey PDC_KEY = new NamespacedKey(SougenPlugin.getPlugin(SougenPlugin.class), "item");
+    public static final NamespacedKey CD_GROUP_TOGGLE = new NamespacedKey(SougenPlugin.getPlugin(SougenPlugin.class), "cooldown-toggle");
 
     private SougenItem() {}
 
-    @SuppressWarnings("unused")
+    public static boolean hasTag(@Nullable ItemStack itemStack) {
+        return Optional.ofNullable(itemStack)
+                .map(ItemStack::getItemMeta)
+                .map(meta -> meta.getPersistentDataContainer().has(PDC_KEY, PersistentDataType.STRING))
+                .orElse(false);
+    }
+
+    public static @Nullable Type getTagType(@Nullable ItemStack itemStack) {
+        return Optional.ofNullable(itemStack)
+                .map(ItemStack::getItemMeta)
+                .map(PersistentDataHolder::getPersistentDataContainer)
+                .map(pdc -> pdc.get(PDC_KEY, PersistentDataType.STRING))
+                .map(typeName -> {
+                    try {
+                        return Type.valueOf(typeName.toUpperCase(Locale.ROOT));
+                    } catch (IllegalArgumentException e) {
+                        return null;
+                    }
+                })
+                .orElse(null);
+    }
+
     public enum Type {
-        TOGGLE("toggle"),
-        ENTITY_MARKER("entity_marker"),
-        BERRY("berry");
+        TOGGLE("toggle", false),
+        TOGGLE_LOCKED("toggle_locked", false),
+        ENTITY_MARKER("entity_marker", false),
+        BERRY("berry", true),
+        LOBBY("lobby", false);
 
         private final String type;
+        private final boolean allowDrop;
 
-        Type(String type) {
+        Type(String type, boolean allowDrop) {
             this.type = type;
+            this.allowDrop = allowDrop;
         }
 
         public String getType() {
             return type;
+        }
+
+        public boolean isAllowDrop() {
+            return allowDrop;
         }
 
         public boolean hasTag(PersistentDataContainer pdc) {
@@ -71,8 +105,12 @@ public class SougenItem {
     }
 
 
+    private static TextComponent titleText(String text, TextColor color) {
+        return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
+    }
+
     private static TextComponent titleText(String text) {
-        return Component.text(text, NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false);
+        return titleText(text, NamedTextColor.YELLOW);
     }
 
     private static TextComponent descriptionText(String text) {
@@ -93,7 +131,20 @@ public class SougenItem {
             meta.lore(List.of(
                     descriptionText("右クリックすると想現マップを切り替えます")
             ));
-            SougenItem.Type.TOGGLE.setTag(meta.getPersistentDataContainer());
+            Items.setUseCooldownGroup(CD_GROUP_TOGGLE, meta);
+            Type.TOGGLE.setTag(meta.getPersistentDataContainer());
+        });
+        return itemStack;
+    }
+
+    public static ItemStack createToggleLocked() {
+        ItemStack itemStack = ItemStack.of(Material.STONE_BUTTON);
+        itemStack.editMeta(meta -> {
+            meta.displayName(titleText("？？？", NamedTextColor.GRAY));
+            meta.lore(List.of(
+                    descriptionText("まだアンロックされていません")
+            ));
+            Type.TOGGLE_LOCKED.setTag(meta.getPersistentDataContainer());
         });
         return itemStack;
     }
@@ -106,7 +157,7 @@ public class SougenItem {
                     descriptionText("このアイテムでエンティティを右クリックすると"),
                     descriptionText("現在の想現マップとの紐づきを設定/解除できます。")
             ));
-            SougenItem.Type.ENTITY_MARKER.setTag(meta.getPersistentDataContainer());
+            Type.ENTITY_MARKER.setTag(meta.getPersistentDataContainer());
         });
         return itemStack;
     }

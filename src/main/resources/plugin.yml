@@ -26,4 +26,21 @@ commands:
 
 permissions:
   p27sougen.command.sougen:
+    description: "想現プラグインのメインコマンドの実行権限です"
+
+  p27sougen.item.admin:
+    description: "管理者用のアイテムツールの権限です"
+
+  p27sougen.item.bypass.toggle.requires:
+    description: "想現マップ切り替えアイテムの使用条件を無視します"
+
+  p27sougen.item.bypass.toggle.cooltime:
+    description: "想現マップ切り替えアイテムの使用クールタイムを無視します"
+
+  p27sougen.op:
     default: op
+    children:
+      - p27sougen.command.sougen
+      - p27sougen.item.admin
+      - p27sougen.item.bypass.toggle.requires
+      - p27sougen.item.bypass.toggle.cooltime

@@ -3,6 +3,7 @@ package com.gmail.necnionch.myplugin.p27sougen.bukkit.config;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.BlockPosition;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.stream.Collectors;
 
 public class SougenConfig extends BukkitConfiguration {
 
@@ -21,6 +23,8 @@ public class SougenConfig extends BukkitConfiguration {
     private final Map<String, SougenMap.Config> maps = new LinkedHashMap<>();
     private final Set<String> hologramIds = new HashSet<>();
     private final Set<String> portalIds = new HashSet<>();
+    private final ToggleItem toggleItem = new ToggleItem();
+    private final LobbyItems lobbyItems = new LobbyItems();
 
     public SougenConfig(Plugin plugin) {
         super(plugin, "sougen.yml", "sougen.yml");
@@ -162,6 +166,79 @@ public class SougenConfig extends BukkitConfiguration {
 
     public Set<String> getAllPortalIds() {
         return Collections.unmodifiableSet(portalIds);
+    }
+
+    public ToggleItem getToggleItem() {
+        return toggleItem;
+    }
+
+    public LobbyItems getLobbyItems() {
+        return lobbyItems;
+    }
+
+
+    public class ToggleItem {
+
+        private ConfigurationSection get() {
+            return Optional.ofNullable(config.getConfigurationSection("toggle-item"))
+                    .orElseGet(() -> config.createSection("toggle-item"));
+        }
+
+        public int getCoolTime() {
+            return get().getInt("cool-time", 30);
+        }
+
+        public @Nullable String getRequiresPlaceholderCondition() {
+            return get().getString("requires.placeholder", null);
+        }
+
+        public String getRequiresPlaceholderValue() {
+            return get().getString("requires.value", "達成済み");
+        }
+
+    }
+
+    public class LobbyItems {
+
+        private ConfigurationSection get() {
+            return Optional.ofNullable(config.getConfigurationSection("lobby-items"))
+                    .orElseGet(() -> config.createSection("lobby-items"));
+        }
+
+        public boolean isClear() {
+            return get().getBoolean("clear", false);
+        }
+
+        public Map<Integer, ItemStack> getItems() {
+            ConfigurationSection config = get().getConfigurationSection("items");
+            if (config == null) return Collections.emptyMap();
+
+            return config.getKeys(false).stream()
+                    .map(slot -> {
+                        int slotNum;
+                        try {
+                            slotNum = Integer.parseInt(slot);
+                        } catch (NumberFormatException e) {
+                            return null;
+                        }
+                        ItemStack itemStack = config.getItemStack(slot);
+                        if (itemStack == null) return null;
+                        return Map.entry(slotNum, itemStack);
+                    })
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        }
+
+        public void setItems(Map<Integer, ItemStack> items, boolean save) {
+            Optional.ofNullable(get().getConfigurationSection("items")).ifPresent(c ->
+                    c.getKeys(false).forEach(k -> c.set(k, null)));
+
+            items.forEach((slot, item) -> get().set("items." + slot, item));
+            if (save) {
+                save();
+            }
+        }
+
     }
 
 }

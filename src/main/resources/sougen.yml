@@ -33,3 +33,23 @@ toggle-list:
 # |     allow-berries: true
 # |
 maps: {}
+
+# 想現マップ切り替えアイテムの設定
+toggle-item:
+  # 使用できるクールタイム秒 (0以下で無効)
+  cool-time: 30
+
+  # 使用できる条件をプレースホルダと値で判定します
+  # requires.placeholder: null で無効になり、p27sougen.bypass.item.toggle.requires 権限で条件を無視します
+  requires:
+    placeholder: "%statbadge_completed_unlock_sougen%"
+    value: "達成済み"
+
+# ロビーアイテム配布設定 (防具スロットは対応しない)
+lobby-items:
+  # 配置前にインベントリをクリアします
+  clear: false
+
+  # アイテム設定
+  # /sougen lobby setinv を使うと ItemStack や配置を一括設定できます
+  items: {}

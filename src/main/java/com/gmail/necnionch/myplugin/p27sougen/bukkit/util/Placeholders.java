@@ -2,6 +2,7 @@ package com.gmail.necnionch.myplugin.p27sougen.bukkit.util;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
+import me.clip.placeholderapi.PlaceholderAPI;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -48,6 +49,11 @@ public class Placeholders {
         });
     }
 
+    public static String setPlaceholders(Player player, String text) {
+        if (!available()) return text;
+        return PlaceholderAPI.setPlaceholders(player, text);
+    }
+
 
     private static final class MyPlaceholder extends PlaceholderExpansion {
 
@@ -92,6 +98,7 @@ public class Placeholders {
                     SougenMap map = manager.getPlayerMap(player);
                     if (map != null) {
                         String name = Optional.ofNullable(map.config().name()).orElse(map.id());
+                        //noinspection deprecation
                         return ChatColor.translateAlternateColorCodes('&', name);
                     } else {
                         return "";

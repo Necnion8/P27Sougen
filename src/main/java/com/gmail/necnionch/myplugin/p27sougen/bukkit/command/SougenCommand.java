@@ -5,6 +5,7 @@ import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.*;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.NotExistError;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.PlayerArgument;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.command.argument.SougenMapArgument;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.item.ItemManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenItem;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
@@ -23,10 +24,7 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
@@ -45,9 +43,10 @@ public class SougenCommand extends Command {
         return result;
     }
 
+    private final JavaPlugin plugin;
     private final SougenManager manager;
     private final BadgeManager badgeManager;
-    private final JavaPlugin plugin;
+    private final ItemManager itemManager;
     private final Argument<SougenMapArgument.Result> mapArg;
     private final Argument<Player> playerArg = new PlayerArgument();
     private final Argument<TriggerType> triggerTypeArg = createEnumArgument(TriggerType.class);
@@ -59,17 +58,18 @@ public class SougenCommand extends Command {
         POINT, BUTTON
     }
 
-    public static SougenCommand register(JavaPlugin plugin, String name, SougenManager sougenManager, BadgeManager badgeManager) {
-        SougenCommand command = new SougenCommand(name, plugin, sougenManager, badgeManager);
+    public static SougenCommand register(JavaPlugin plugin, String name, SougenManager sougenManager, BadgeManager badgeManager, ItemManager itemManager) {
+        SougenCommand command = new SougenCommand(name, plugin, sougenManager, badgeManager, itemManager);
         BukkitCommand.register(plugin, command);
         return command;
     }
 
-    public SougenCommand(String name, JavaPlugin plugin, SougenManager manager, BadgeManager badgeManager) {
+    public SougenCommand(String name, JavaPlugin plugin, SougenManager manager, BadgeManager badgeManager, ItemManager itemManager) {
         super(name, null);
         this.plugin = plugin;
         this.manager = manager;
         this.badgeManager = badgeManager;
+        this.itemManager = itemManager;
         this.mapArg = new SougenMapArgument(manager, false);
         this.triggerArg = createCollectionArgument(() -> badgeManager.getConfig().getTriggers(), Trigger::getName);
 
@@ -93,6 +93,10 @@ public class SougenCommand extends Command {
         addChildApply("giveitem", c -> {
             c.addChildPlayer("toggle", executeGiveItem(SougenItem::createToggle));
             c.addChildPlayer("entitymarker", executeGiveItem(SougenItem::createEntityMarker));
+        });
+
+        addChildApply("lobby", c -> {
+            c.addChildPlayer("setinv", this::executeSetLobbyInventory);
         });
 
         addChildApply("trigger", c -> {
@@ -203,6 +207,19 @@ public class SougenCommand extends Command {
             inv.addItem(inv.getItemInMainHand());
             inv.setItemInMainHand(itemStack.get());
         };
+    }
+
+    private void executeSetLobbyInventory(PlayerSender sender, Context context) {
+        Player player = (Player) sender.getInstance();
+        ItemStack[] items = player.getInventory().getStorageContents();
+        Map<Integer, ItemStack> map = new HashMap<>();
+        for (int i = 0; i < items.length; i++) {
+            if (items[i] != null) {
+                map.put(i, items[i]);
+            }
+        }
+        itemManager.getLobbyItemsConfig().setItems(map, true);
+        context.send(Component.text("インベントリのアイテム " + map.size() + " 個を保存しました", NamedTextColor.GREEN));
     }
 
     private void executeTriggerList(Context context) {
