@@ -3,12 +3,18 @@ package com.gmail.necnionch.myplugin.p27sougen.bukkit.item;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.SougenPerms;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.SougenConfig;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenItem;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.CommandCipher;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Placeholders;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.jetbrains.annotations.Nullable;
 
+import javax.crypto.SecretKey;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,8 +30,8 @@ public class ItemManager {
         return config.getToggleItem();
     }
 
-    public SougenConfig.LobbyItems getLobbyItemsConfig() {
-        return config.getLobbyItems();
+    public SougenConfig.Lobby getLobbyConfig() {
+        return config.getLobby();
     }
 
     public boolean checkMapToggleItemUnlock(Player player) {
@@ -65,7 +71,7 @@ public class ItemManager {
     public void setupLobbyInventory(Player player) {
         PlayerInventory inv = player.getInventory();
 
-        if (config.getLobbyItems().isClear()) {
+        if (config.getLobby().isClearInventory()) {
             ItemStack[] armorContents = inv.getArmorContents();
             inv.clear();
             inv.setArmorContents(armorContents);
@@ -88,7 +94,7 @@ public class ItemManager {
         }
 
         List<ItemStack> keepItems = new ArrayList<>();
-        config.getLobbyItems().getItems().forEach((slot, itemStack) -> {
+        config.getLobby().getItems().forEach((slot, itemStack) -> {
             ItemStack item = inv.getItem(slot);
             if (item != null) {
                 keepItems.add(item);
@@ -114,6 +120,57 @@ public class ItemManager {
             }
         }
         return count;
+    }
+
+    // item command
+    
+    private SecretKey getOrCreateItemCommandKey() {
+        String key = config.getItemCommandKey();
+        SecretKey secret;
+        if (key == null) {
+            secret = CommandCipher.generateServerKey();
+            config.setItemCommandKey(CommandCipher.saveServerKey(secret), true);
+        } else {
+            secret = CommandCipher.loadServerKey(key);
+        }
+        return secret;
+    }
+
+    private @Nullable SecretKey getItemCommandKey() {
+        String key = config.getItemCommandKey();
+        if (key == null) return null;
+        return CommandCipher.loadServerKey(key);
+    }
+
+    private void setItemCommand(ItemMeta itemMeta, @Nullable String command, SougenItem.Type type) {
+        PersistentDataContainer pdc = itemMeta.getPersistentDataContainer();
+        if (command != null) {
+            String encoded = CommandCipher.encode(command, getOrCreateItemCommandKey());
+            pdc.set(SougenItem.PDC_ITEM_COMMAND_RUN, PersistentDataType.STRING, encoded);
+            type.setTag(pdc);
+        } else {
+            pdc.remove(SougenItem.PDC_ITEM_COMMAND_RUN);
+            SougenItem.Type.removeTag(pdc);
+        }
+    }
+
+    public void setItemCommandPlayer(ItemMeta itemMeta, @Nullable String command) {
+        setItemCommand(itemMeta, command, SougenItem.Type.PLAYER_COMMAND);
+    }
+
+    public void setItemCommandConsole(ItemMeta itemMeta, @Nullable String command) {
+        setItemCommand(itemMeta, command, SougenItem.Type.CONSOLE_COMMAND);
+    }
+
+    public @Nullable String getItemCommand(ItemMeta itemMeta) {
+        PersistentDataContainer pdc = itemMeta.getPersistentDataContainer();
+        String encoded = pdc.get(SougenItem.PDC_ITEM_COMMAND_RUN, PersistentDataType.STRING);
+        if (encoded != null) {
+            try {
+                return CommandCipher.decode(encoded, getItemCommandKey());
+            } catch (IllegalArgumentException ignored) {}
+        }
+        return null;
     }
 
 }

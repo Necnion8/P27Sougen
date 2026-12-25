@@ -23,6 +23,7 @@ import java.util.Optional;
 public class SougenItem {
 
     public static final NamespacedKey PDC_KEY = new NamespacedKey(SougenPlugin.getPlugin(SougenPlugin.class), "item");
+    public static final NamespacedKey PDC_ITEM_COMMAND_RUN = new NamespacedKey(SougenPlugin.getPlugin(SougenPlugin.class), "run");
     public static final NamespacedKey CD_GROUP_TOGGLE = new NamespacedKey(SougenPlugin.getPlugin(SougenPlugin.class), "cooldown-toggle");
 
     private SougenItem() {}
@@ -54,7 +55,9 @@ public class SougenItem {
         TOGGLE_LOCKED("toggle_locked", false),
         ENTITY_MARKER("entity_marker", false),
         BERRY("berry", true),
-        LOBBY("lobby", false);
+        LOBBY("lobby", false),
+        PLAYER_COMMAND("player_command", false),
+        CONSOLE_COMMAND("console_command", false);
 
         private final String type;
         private final boolean allowDrop;
@@ -92,14 +95,14 @@ public class SougenItem {
             itemStack.editMeta(meta -> setTag(meta.getPersistentDataContainer()));
         }
 
-        public void removeTag(PersistentDataContainer pdc) {
+        public static void removeTag(PersistentDataContainer pdc) {
             pdc.remove(PDC_KEY);
         }
 
         public void removeTag(ItemStack itemStack) {
             Optional.ofNullable(itemStack.getItemMeta())
                     .map(PersistentDataHolder::getPersistentDataContainer)
-                    .ifPresent(this::removeTag);
+                    .ifPresent(Type::removeTag);
         }
 
     }
@@ -125,9 +128,9 @@ public class SougenItem {
     }
 
     public static ItemStack createToggle() {
-        ItemStack itemStack = ItemStack.of(Material.LEVER);
+        ItemStack itemStack = ItemStack.of(Material.RECOVERY_COMPASS);
         itemStack.editMeta(meta -> {
-            meta.displayName(titleText("想現マップ切替"));
+            meta.displayName(titleText("マップ切替"));
             meta.lore(List.of(
                     descriptionText("右クリックすると想現マップを切り替えます")
             ));

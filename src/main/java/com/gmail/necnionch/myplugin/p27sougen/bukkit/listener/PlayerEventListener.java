@@ -1,12 +1,18 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.listener;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.SougenPerms;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.SougenConfig;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.item.ItemManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenItem;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Items;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Placeholders;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -20,6 +26,7 @@ import org.bukkit.inventory.ItemStack;
 
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 
 public class PlayerEventListener implements Listener {
 
@@ -34,10 +41,33 @@ public class PlayerEventListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        if (!player.getWorld().getName().equals(sougenManager.getConfig().getWorld()))
-            return;
+        SougenConfig.Lobby lobbyConfig = sougenManager.getConfig().getLobby();
+        String worldName = sougenManager.getConfig().getWorld();
+        World world = Optional.ofNullable(worldName).map(Bukkit::getWorld).orElse(null);
+        Location spawnLocation = world != null ? world.getSpawnLocation().clone().add(.5, .0, .5) : null;
 
-        itemManager.setupLobbyInventory(player);
+        boolean teleportToSpawn = !player.hasPlayedBefore() && lobbyConfig.isSpawnTeleportFirstJoin();
+
+        if (!player.getWorld().getName().equals(worldName)) {
+            if (lobbyConfig.isSpawnTeleportJoinOtherSougen()) {
+                teleportToSpawn = true;
+            }
+        } else if (lobbyConfig.isSpawnTeleportJoinSougen()) {
+            teleportToSpawn = true;
+        }
+
+        if (spawnLocation != null && teleportToSpawn) {
+            player.teleportAsync(spawnLocation).whenComplete((_, _) -> {
+                if (player.getWorld().getName().equals(worldName)) {
+                    itemManager.setupLobbyInventory(player);
+                }
+            });
+            return;
+        }
+
+        if (player.getWorld().getName().equals(worldName)) {
+            itemManager.setupLobbyInventory(player);
+        }
     }
 
     @EventHandler
@@ -123,6 +153,34 @@ public class PlayerEventListener implements Listener {
 
         if (0 < coolDelay && !player.hasPermission(SougenPerms.Item.Bypass.TOGGLE_COOLTIME)) {
             Items.setCooldown(player, item, coolDelay * 20);
+        }
+    }
+
+    @EventHandler
+    public void onInteractByCommandItem(PlayerInteractEvent event) {
+        if (!event.getAction().isRightClick() || !EquipmentSlot.HAND.equals(event.getHand()))
+            return;
+
+        ItemStack item = event.getItem();
+        if (item == null || item.getItemMeta() == null) return;
+
+        SougenItem.Type itemType = SougenItem.getTagType(item);
+        if (itemType == null) return;
+
+        CommandSender executor;
+        switch (itemType) {
+            case PLAYER_COMMAND -> executor = event.getPlayer();
+            case CONSOLE_COMMAND -> executor = Bukkit.getConsoleSender();
+            default -> {
+                return;
+            }
+        }
+
+        event.setCancelled(true);
+        String command = itemManager.getItemCommand(item.getItemMeta());
+        if (command != null) {
+            command = Placeholders.setPlaceholders(event.getPlayer(), command);
+            Bukkit.dispatchCommand(executor, command);
         }
     }
 

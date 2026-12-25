@@ -24,7 +24,7 @@ public class SougenConfig extends BukkitConfiguration {
     private final Set<String> hologramIds = new HashSet<>();
     private final Set<String> portalIds = new HashSet<>();
     private final ToggleItem toggleItem = new ToggleItem();
-    private final LobbyItems lobbyItems = new LobbyItems();
+    private final Lobby lobby = new Lobby();
 
     public SougenConfig(Plugin plugin) {
         super(plugin, "sougen.yml", "sougen.yml");
@@ -172,8 +172,19 @@ public class SougenConfig extends BukkitConfiguration {
         return toggleItem;
     }
 
-    public LobbyItems getLobbyItems() {
-        return lobbyItems;
+    public Lobby getLobby() {
+        return lobby;
+    }
+
+    public void setItemCommandKey(String key, boolean save) {
+        config.set("item-command-key", key);
+        if (save) save();
+    }
+
+    public @Nullable String getItemCommandKey() {
+        String key = config.getString("item-command-key");
+        if (key == null || key.isBlank()) return null;
+        return key;
     }
 
 
@@ -198,15 +209,15 @@ public class SougenConfig extends BukkitConfiguration {
 
     }
 
-    public class LobbyItems {
+    public class Lobby {
 
         private ConfigurationSection get() {
-            return Optional.ofNullable(config.getConfigurationSection("lobby-items"))
-                    .orElseGet(() -> config.createSection("lobby-items"));
+            return Optional.ofNullable(config.getConfigurationSection("lobby"))
+                    .orElseGet(() -> config.createSection("lobby"));
         }
 
-        public boolean isClear() {
-            return get().getBoolean("clear", false);
+        public boolean isClearInventory() {
+            return get().getBoolean("clear-inventory", false);
         }
 
         public Map<Integer, ItemStack> getItems() {
@@ -237,6 +248,18 @@ public class SougenConfig extends BukkitConfiguration {
             if (save) {
                 save();
             }
+        }
+
+        public boolean isSpawnTeleportJoinSougen() {
+            return get().getBoolean("spawn-teleport.join-sougen", true);
+        }
+
+        public boolean isSpawnTeleportJoinOtherSougen() {
+            return get().getBoolean("spawn-teleport.join-other", false);
+        }
+
+        public boolean isSpawnTeleportFirstJoin() {
+            return get().getBoolean("spawn-teleport.first-join", true);
         }
 
     }

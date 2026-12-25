@@ -21,6 +21,7 @@ import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
 
@@ -97,6 +98,12 @@ public class SougenCommand extends Command {
 
         addChildApply("lobby", c -> {
             c.addChildPlayer("setinv", this::executeSetLobbyInventory);
+            c.addChildPlayer("testinv", this::executeTestLobbyInventory);
+            c.addChildApply("itemcommand", cc -> {
+                cc.addChildPlayer("set", executeSetCommandToItem(SougenItem.Type.PLAYER_COMMAND));
+                cc.addChildPlayer("setconsole", executeSetCommandToItem(SougenItem.Type.CONSOLE_COMMAND));
+                cc.addChildPlayer("get", this::executeGetCommandToItem);
+            });
         });
 
         addChildApply("trigger", c -> {
@@ -218,8 +225,73 @@ public class SougenCommand extends Command {
                 map.put(i, items[i]);
             }
         }
-        itemManager.getLobbyItemsConfig().setItems(map, true);
+        itemManager.getLobbyConfig().setItems(map, true);
         context.send(Component.text("インベントリのアイテム " + map.size() + " 個を保存しました", NamedTextColor.GREEN));
+    }
+
+    private SenderExecutor<PlayerSender> executeSetCommandToItem(SougenItem.Type executeType) {
+        return (sender, context) -> {
+            Player player = (Player) sender.getInstance();
+
+            String command = String.join(" ", context.argsList());
+            if (command.isEmpty()) {
+                context.send(Component.text("アイテムに埋め込むコマンドを指定してください", NamedTextColor.RED));
+                return;
+            }
+
+            ItemStack itemStack = player.getInventory().getItemInMainHand();
+            ItemMeta itemMeta = itemStack.getItemMeta();
+            if (itemMeta == null || itemStack.getType().isAir()) {
+                context.send(Component.text("コマンドを埋め込むアイテムを手に持って実行してください", NamedTextColor.RED));
+                return;
+            }
+
+            switch (executeType) {
+                case PLAYER_COMMAND -> itemManager.setItemCommandPlayer(itemMeta, command);
+                case CONSOLE_COMMAND -> itemManager.setItemCommandConsole(itemMeta, command);
+                default -> {
+                    return;
+                }
+            }
+
+            itemStack.setItemMeta(itemMeta);
+            context.send(Component.text("指定されたコマンドを手持ちアイテムに埋め込みました", NamedTextColor.GREEN));
+        };
+    }
+
+    private void executeGetCommandToItem(PlayerSender sender, Context context) {
+        Player player = (Player) sender.getInstance();
+
+        ItemStack itemStack = player.getInventory().getItemInMainHand();
+        ItemMeta itemMeta = itemStack.getItemMeta();
+        if (itemMeta == null || itemStack.getType().isAir()) {
+            context.send(Component.text("評価するアイテムを手に持って実行してください", NamedTextColor.RED));
+            return;
+        }
+
+        SougenItem.Type itemType = SougenItem.getTagType(itemStack);
+        Component executorName;
+        if (SougenItem.Type.PLAYER_COMMAND.equals(itemType)) {
+            executorName = Component.text("プレイヤー", NamedTextColor.WHITE);
+        } else if (SougenItem.Type.CONSOLE_COMMAND.equals(itemType)) {
+            executorName = Component.text("コンソール", NamedTextColor.GOLD);
+        } else {
+            executorName = Component.text("不明なタイプ", NamedTextColor.GRAY);
+        }
+
+        String command = itemManager.getItemCommand(itemMeta);
+        if (command != null) {
+            context.send(Component.text("埋め込まれたコマンド: /" + command, NamedTextColor.WHITE));
+            context.send(Component.text("実行者: ").append(executorName));
+        } else {
+            context.send(Component.text("このアイテムにはコマンドは埋め込まれていません", NamedTextColor.WHITE));
+        }
+    }
+
+    private void executeTestLobbyInventory(PlayerSender sender, Context context) {
+        Player player = (Player) sender.getInstance();
+        player.getInventory().clear();
+        itemManager.setupLobbyInventory(player);
     }
 
     private void executeTriggerList(Context context) {
