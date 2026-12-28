@@ -68,6 +68,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         sougenManager.saveOnlinePlayers();
         badgeManager.deactivateTriggers();
+        badgeManager.shutdown();
         sougenManager.shutdown();
         for (Runnable runnable : unregisters.reversed()) {
             try {
@@ -111,7 +112,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
             getLogger().info("Menu API Hooked!");
             unregisters.add(handler);
         });
-        Chairs.register(this, sougenConfig, sougenManager).ifPresent(handler -> {
+        Chairs.register(this, sougenManager, badgeManager).ifPresent(handler -> {
             getLogger().info("Chair API Hooked!");
             unregisters.add(handler);
         });
@@ -123,6 +124,7 @@ public final class SougenPlugin extends JavaPlugin implements Listener {
     }
 
     public boolean reloadAll() {
+        badgeManager.restoreBooks();
         sougenManager.saveOnlinePlayers();
         sougenManager.clearAll();
         sougenConfig.load();

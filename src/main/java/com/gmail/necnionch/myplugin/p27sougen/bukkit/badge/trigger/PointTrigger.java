@@ -15,9 +15,7 @@ public class PointTrigger extends Trigger.Positioned {
 
     @Override
     public void playIncompleteEffect(Player player) {
-        Location location = position.toBukkitLocation(player.getWorld()).add(.5, .5, .5);
-        if (256 < player.getLocation().distanceSquared(location)) return;
-        player.spawnParticle(Particle.FIREWORK, location, 5, .25, .1, .25, .02);
+        playIncompleteEffect(player, position);
     }
 
     public static class Provider implements Trigger.Provider<PointTrigger> {
@@ -27,6 +25,13 @@ public class PointTrigger extends Trigger.Positioned {
             return new PointTrigger(name, deserializeBadgeId(config), deserializeBlockPosition(config));
         }
 
+    }
+
+    public static boolean playIncompleteEffect(Player player, BlockPosition position) {
+        Location location = position.toBukkitLocation(player.getWorld()).add(.5, .5, .5);
+        if (256 < player.getLocation().distanceSquared(location)) return false;
+        player.spawnParticle(Particle.FIREWORK, location, 5, .25, .1, .25, .02);
+        return true;
     }
 
 }

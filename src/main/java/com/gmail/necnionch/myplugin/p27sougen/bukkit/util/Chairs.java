@@ -1,13 +1,20 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.util;
 
-import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.SougenConfig;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.BadgeManager;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.ChairReplaceTrigger;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.event.PlayerTriggerEvent;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
 import com.rifledluffy.chairs.RFChairs;
 import com.rifledluffy.chairs.chairs.BlockFilter;
+import com.rifledluffy.chairs.chairs.Chair;
+import com.rifledluffy.chairs.events.ChairTossEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -43,7 +50,7 @@ public class Chairs {
         return HAS_CLASS && Bukkit.getServer().getPluginManager().isPluginEnabled("RFChairs");
     }
 
-    public static Optional<Runnable> register(JavaPlugin plugin, SougenConfig config, SougenManager manager) {
+    public static Optional<Runnable> register(JavaPlugin plugin, SougenManager sougenManager, BadgeManager badgeManager) {
         if (!available()) return Optional.empty();
 
         Listener listener = new Listener() {
@@ -52,11 +59,11 @@ public class Chairs {
                 if (!available()) return;
 
                 Player player = event.getPlayer();
-                if (!manager.containsPlayerInMap(player)) return;
-                if (!config.isChairs()) return;
+                if (!sougenManager.containsPlayerInMap(player)) return;
+                if (!sougenManager.getConfig().isChairs()) return;
                 if (event.getClickedBlock() == null) return;
 
-                BlockData mapBlock = manager.getBlockDataInMap(event.getPlayer(), new BlockPosition(event.getClickedBlock().getX(), event.getClickedBlock().getY(), event.getClickedBlock().getZ()));
+                BlockData mapBlock = sougenManager.getBlockDataInMap(event.getPlayer(), new BlockPosition(event.getClickedBlock().getX(), event.getClickedBlock().getY(), event.getClickedBlock().getZ()));
                 if (mapBlock == null) return;
 
                 if (event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
@@ -66,10 +73,7 @@ public class Chairs {
                 ItemStack item = event.getItem();
 
                 if (item != null && item.getType() != Material.AIR && item.getType().isBlock()) return;
-
-                if (!BlockFilter.isStairsBlock(mapBlock.getMaterial())
-                        && !BlockFilter.isCarpetBlock(mapBlock.getMaterial())
-                        && !BlockFilter.isSlabBlock(mapBlock.getMaterial())) return;
+                if (!isChairBlock(mapBlock.getMaterial())) return;
 
                 event.setCancelled(true);
                 handleClick(new PlayerInteractEvent(
@@ -79,6 +83,22 @@ public class Chairs {
                         createFakeBlock(event.getClickedBlock(), mapBlock),
                         event.getBlockFace(),
                         event.getHand()));
+            }
+
+            @EventHandler(priority = EventPriority.LOW)
+            public void onToss(ChairTossEvent event) {
+                Chair chair = event.getChair();
+                Player player = event.getPlayer();
+                Entity attacker = event.getAttacker();
+                if (attacker == null || player.equals(attacker)) return;
+
+                BlockPosition position = BlockPosition.of(chair.getLocation());
+                SougenMap map = sougenManager.getPlayerMap(player);
+                if (map == null || !player.getWorld().getUID().equals(map.destWorldId())) return;
+
+                badgeManager.getConfig().getTriggers(ChairReplaceTrigger.class).stream()
+                        .filter(t -> t.getPosition().equals(position))
+                        .forEach(t -> new PlayerTriggerEvent(player, t, map).callEvent());
             }
 
         };
@@ -128,6 +148,14 @@ public class Chairs {
                     }
                 }
         );
+    }
+
+    public static boolean isChairBlock(Material material) {
+        if (available()) {
+            return BlockFilter.isStairsBlock(material) || BlockFilter.isCarpetBlock(material) || BlockFilter.isSlabBlock(material);
+        } else {
+            return Tag.STAIRS.isTagged(material) || Tag.WOOL_CARPETS.isTagged(material) || Tag.SLABS.isTagged(material);
+        }
     }
 
 }

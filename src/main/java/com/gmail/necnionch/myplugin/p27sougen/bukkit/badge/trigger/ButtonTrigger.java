@@ -18,8 +18,21 @@ public class ButtonTrigger extends Trigger.Positioned {
 
     @Override
     public void playIncompleteEffect(Player player) {
+        playIncompleteEffect(player, position);
+    }
+
+    public static class Provider implements Trigger.Provider<ButtonTrigger> {
+
+        @Override
+        public ButtonTrigger load(String name, ConfigurationSection config) throws IllegalArgumentException {
+            return new ButtonTrigger(name, deserializeBadgeId(config), deserializeBlockPosition(config));
+        }
+
+    }
+
+    public static boolean playIncompleteEffect(Player player, BlockPosition position) {
         Location location = position.toBukkitLocation(player.getWorld()).add(.5, .5, .5);
-        if (256 < player.getLocation().distanceSquared(location)) return;
+        if (256 < player.getLocation().distanceSquared(location)) return false;
         BlockData blockData = location.getBlock().getBlockData();
         if (blockData instanceof FaceAttachable faceAttachable) {
             switch (faceAttachable.getAttachedFace()) {
@@ -33,15 +46,7 @@ public class ButtonTrigger extends Trigger.Positioned {
             }
         }
         player.spawnParticle(Particle.FIREWORK, location, 2, .0, .0, .0, .03);
-    }
-
-    public static class Provider implements Trigger.Provider<ButtonTrigger> {
-
-        @Override
-        public ButtonTrigger load(String name, ConfigurationSection config) throws IllegalArgumentException {
-            return new ButtonTrigger(name, deserializeBadgeId(config), deserializeBlockPosition(config));
-        }
-
+        return true;
     }
 
 }

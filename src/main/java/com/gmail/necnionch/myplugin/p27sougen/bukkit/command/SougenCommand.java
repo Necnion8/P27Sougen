@@ -10,6 +10,7 @@ import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenItem;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenManager;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.sougen.SougenMap;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.BlockPosition;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Chairs;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.Menus;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -18,6 +19,8 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -330,12 +333,31 @@ public class SougenCommand extends Command {
         switch (mode) {
             case POINT -> trigger = new PointTrigger(name, extra, blockPosition);
             case BUTTON -> trigger = new ButtonTrigger(name, extra, blockPosition);
+            case FALL_VOID -> trigger = new FallvoidTrigger(name, extra);
             case ADVANCEMENT -> {
                 if (extra == null) {
                     context.send(Component.text("実績IDを指定してください", NamedTextColor.RED));
                     return;
                 }
                 trigger = new AdvancementTrigger(name, extra);
+            }
+            case BROKEN_BOOK -> {
+                Block targetBlock = player.getTargetBlockExact(4);
+                if (targetBlock == null || !Material.LECTERN.equals(targetBlock.getType())) {
+                    context.send(Component.text("書見台を見つめながら実行してください", NamedTextColor.RED));
+                    return;
+                }
+                blockPosition = BlockPosition.of(targetBlock.getLocation());
+                trigger = new BrokenBookTrigger(name, extra, blockPosition);
+            }
+            case CHAIR_REPLACE -> {
+                Block targetBlock = player.getTargetBlockExact(4);
+                if (targetBlock == null || !Chairs.isChairBlock(targetBlock.getType())) {
+                    context.send(Component.text("椅子ブロックを見つめながら実行してください", NamedTextColor.RED));
+                    return;
+                }
+                blockPosition = BlockPosition.of(targetBlock.getLocation());
+                trigger = new ChairReplaceTrigger(name, extra, blockPosition);
             }
             default -> {
                 context.send(Component.text("トリガー " + mode.name() + " の追加コマンドが実装されていません", NamedTextColor.RED));

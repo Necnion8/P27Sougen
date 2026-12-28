@@ -104,7 +104,10 @@ public abstract class Trigger {
 
         BUTTON(new ButtonTrigger.Provider()),
         POINT(new PointTrigger.Provider()),
-        ADVANCEMENT(new AdvancementTrigger.Provider());
+        ADVANCEMENT(new AdvancementTrigger.Provider()),
+        FALL_VOID(new FallvoidTrigger.Provider()),
+        BROKEN_BOOK(new BrokenBookTrigger.Provider()),
+        CHAIR_REPLACE(new ChairReplaceTrigger.Provider());
 
         private final Provider<?> provider;
 
