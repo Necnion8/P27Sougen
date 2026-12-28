@@ -2,6 +2,7 @@ package com.gmail.necnionch.myplugin.p27sougen.bukkit.badge;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.stats.ServerChangedActionStats;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.stats.TriggerActionStats;
+import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.AdvancementTrigger;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.ButtonTrigger;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger.PointTrigger;
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.config.BadgeConfig;
@@ -20,6 +21,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityInteractEvent;
+import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -204,6 +206,18 @@ public class BadgeManager implements Listener {
         moveTracked.add(player.getUniqueId());
 
         new PlayerTriggerEvent(player, nearPoint.get(), map).callEvent();
+    }
+
+    @EventHandler
+    public void onAdvancementDone(PlayerAdvancementDoneEvent event) {
+        Player player = event.getPlayer();
+        SougenMap map = sougenManager.getPlayerMap(player);
+        if (map == null || !player.getWorld().getUID().equals(map.destWorldId())) return;
+
+        String advancementId = event.getAdvancement().getKey().toString();
+        config.getTriggers(AdvancementTrigger.class).stream()
+                .filter(t -> advancementId.equals(t.getAdvancementId()))
+                .forEach(t -> new PlayerTriggerEvent(player, t, map).callEvent());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

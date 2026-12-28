@@ -50,14 +50,10 @@ public class SougenCommand extends Command {
     private final ItemManager itemManager;
     private final Argument<SougenMapArgument.Result> mapArg;
     private final Argument<Player> playerArg = new PlayerArgument();
-    private final Argument<TriggerType> triggerTypeArg = createEnumArgument(TriggerType.class);
+    private final Argument<Trigger.Type> triggerTypeArg = createEnumArgument(Trigger.Type.class);
     private final Argument<TriggerAction.Type> triggerActionTypeArg = createEnumArgument(TriggerAction.Type.class);
     private final Argument<Trigger> triggerArg;
     private @Nullable Supplier<Boolean> handleReload;
-
-    public enum TriggerType {
-        POINT, BUTTON
-    }
 
     public static SougenCommand register(JavaPlugin plugin, String name, SougenManager sougenManager, BadgeManager badgeManager, ItemManager itemManager) {
         SougenCommand command = new SougenCommand(name, plugin, sougenManager, badgeManager, itemManager);
@@ -111,7 +107,7 @@ public class SougenCommand extends Command {
             c.addChildPlayer("add", this::executeTriggerAdd)
                     .argument("type", triggerTypeArg)
                     .argumentString("name")
-                    .argumentString("badge-id");
+                    .argumentString("extra");
             c.addChild("remove", this::executeTriggerRemove)
                     .argument("name", triggerArg);
             c.addChildApply("action", cc -> {
@@ -306,13 +302,11 @@ public class SougenCommand extends Command {
             TextComponent.Builder text = Component.text()
                     .append(Component.text("- ", NamedTextColor.GRAY))
                     .append(Component.text(trigger.getName(), NamedTextColor.WHITE))
-                    .append(Component.text(" (" + trigger.getType().name() + ")", NamedTextColor.GRAY));
+                    .append(Component.text(" (" + trigger.getType().name() + ") ", NamedTextColor.GRAY));
 
-            if (trigger instanceof Trigger.Positioned positioned) {
-                BlockPosition pos = positioned.getPosition();
-                text.append(Component.text(" (" + pos.x() + ", " + pos.y() + ", " + pos.z() + ")", NamedTextColor.GRAY)
-                        .clickEvent(ClickEvent.runCommand(String.format("/tp @s %.1f %d %.1f ~ 90", pos.x() + .5, pos.y(), pos.z() + .5)))
-                );
+            Component infoText = trigger.infoText();
+            if (infoText != null) {
+                text.append(infoText.colorIfAbsent(NamedTextColor.GRAY));
             }
 
             return text;
@@ -321,9 +315,9 @@ public class SougenCommand extends Command {
 
     private void executeTriggerAdd(PlayerSender sender, Context context) {
         Player player = (Player) sender.getInstance();
-        TriggerType mode = context.get(triggerTypeArg);
+        Trigger.Type mode = context.get(triggerTypeArg);
         String name = context.get("name", StringArg.class);
-        String badgeId = context.getOptional("badge-id", StringArg.class).orElse(null);
+        String extra = context.getOptional("extra", StringArg.class).orElse(null);
 
         Trigger exists = badgeManager.getConfig().getTrigger(name);
         if (exists != null) {
@@ -334,9 +328,17 @@ public class SougenCommand extends Command {
         BlockPosition blockPosition = BlockPosition.of(player.getLocation());
         Trigger trigger;
         switch (mode) {
-            case POINT -> trigger = new PointTrigger(name, badgeId, blockPosition);
-            case BUTTON -> trigger = new ButtonTrigger(name, badgeId, blockPosition);
+            case POINT -> trigger = new PointTrigger(name, extra, blockPosition);
+            case BUTTON -> trigger = new ButtonTrigger(name, extra, blockPosition);
+            case ADVANCEMENT -> {
+                if (extra == null) {
+                    context.send(Component.text("実績IDを指定してください", NamedTextColor.RED));
+                    return;
+                }
+                trigger = new AdvancementTrigger(name, extra);
+            }
             default -> {
+                context.send(Component.text("トリガー " + mode.name() + " の追加コマンドが実装されていません", NamedTextColor.RED));
                 return;
             }
         }

@@ -1,6 +1,9 @@
 package com.gmail.necnionch.myplugin.p27sougen.bukkit.badge.trigger;
 
 import com.gmail.necnionch.myplugin.p27sougen.bukkit.util.BlockPosition;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -49,6 +52,12 @@ public abstract class Trigger {
 
     public abstract void playIncompleteEffect(Player player);
 
+    public abstract @Nullable Component infoText();
+
+
+    public static @Nullable String deserializeBadgeId(ConfigurationSection config) {
+        return config.getString("badge-id");
+    }
 
     public abstract static class Positioned extends Trigger {
 
@@ -69,6 +78,11 @@ public abstract class Trigger {
             config.set("pos", getPosition().x() + "," + getPosition().y() + "," + getPosition().z());
         }
 
+        @Override
+        public @Nullable Component infoText() {
+            return Component.text("(" + position.x() + ", " + position.y() + ", " + position.z() + ")", NamedTextColor.GRAY)
+                    .clickEvent(ClickEvent.runCommand(String.format("/tp @s %.1f %d %.1f ~ 90", position.x() + .5, position.y(), position.z() + .5)));
+        }
 
         public static BlockPosition deserializeBlockPosition(ConfigurationSection config) throws IllegalArgumentException {
             String tmp = config.getString("pos", "");
@@ -80,10 +94,6 @@ public abstract class Trigger {
             }
         }
 
-        public static @Nullable String deserializeBadgeId(ConfigurationSection config) {
-            return config.getString("badge-id");
-        }
-
     }
 
     public interface Provider<T extends Trigger> {
@@ -93,7 +103,8 @@ public abstract class Trigger {
     public enum Type {
 
         BUTTON(new ButtonTrigger.Provider()),
-        POINT(new PointTrigger.Provider());
+        POINT(new PointTrigger.Provider()),
+        ADVANCEMENT(new AdvancementTrigger.Provider());
 
         private final Provider<?> provider;
 
